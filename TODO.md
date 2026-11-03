@@ -86,3 +86,9 @@ Vogel auf zwei Beinen (`ref/wug-test.png`): watschelt → bleibt stehen → rot 
 3. Version in `src/strudelforce.h` (`STRUDELFORCE_VERSION`), `build_msvc.bat`, README; Notes `releases/RELEASE_NOTES_v<VER>.md`.
 4. Captain's Log final (Abspann, 5.).
 5. Commit, Tag `v<VER>`, Push → CI baut & veröffentlicht (`tools/make_release.py` lokal als Trockenlauf).
+
+- [ ] Software Manager MSX statt Titel einbetten (Tracks 12-15 sperren, 21 Abspann)
+- [x] SID Playback Audio Render debuggen (Tone/Output) — erledigt 2026-11-03 (t_5c8fce8f): Root-Cause = fehlende Build-Wiring (ENABLE_SID war nie definiert, sid_player.c nie gelinkt); Fix = Build-Wiederanbindung + WAV-Verifikation (Peak>0, Trace-Hash 3FE56CE1/A2C378E2 unverändert).
+- [ ] Eigene Soundengine auf Amiga nutzen statt ThePlayer p61
+- [ ] Wug Emotionen / Farb-Vektoren & T2 Walker Port PC
+

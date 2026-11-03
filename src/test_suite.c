@@ -149,9 +149,9 @@ static void test_tfmx_playback(void) {
     int i, peak = 0;
     printf("\n--- [7] TFMX Replay & Paula 8-Voice Rendering ---\n");
     tfmx_player_init(&tfmx);
-    CHECK(tfmx_player_load_mem(&tfmx, EMB_TFMX_T3W1, EMB_TFMX_T3W1_LEN,
-                               (const int8_t *)EMB_SAM_T3W1, EMB_SAM_T3W1_LEN),
-          "Turrican 3 World 1 TFMX+SAM mem load");
+    CHECK(tfmx_player_load_mem(&tfmx, EMB_TFMX_BIFI, EMB_TFMX_BIFI_LEN,
+                               (const int8_t *)EMB_SAM_BIFI, EMB_SAM_BIFI_LEN),
+          "BiFi Adventure TFMX+SAM mem load");
     CHECK(tfmx.loaded == 1, "TFMX geladen");
     tfmx_player_start(&tfmx, 0);
     CHECK(tfmx.playing == 1, "TFMX gestartet");
@@ -184,8 +184,8 @@ static void test_mod_playback(void) {
     int i, peak = 0;
     printf("\n--- [8] ProTracker MOD Replay ---\n");
     mod_player_init(&mod);
-    CHECK(mod_player_load_mem(&mod, EMB_MOD_AIRWOLF2, EMB_MOD_AIRWOLF2_LEN),
-          "Airwolf 2 Chiptune MOD mem load");
+    CHECK(mod_player_load_mem(&mod, EMB_MOD_INTRO31, EMB_MOD_INTRO31_LEN),
+          "Intro 31 Cracktro MOD mem load");
     CHECK(mod.loaded == 1 && mod.nch == 4, "MOD 4-Kanal geladen");
     mod_player_start(&mod, GAME_AUDIO_RATE);
     CHECK(mod.playing == 1, "MOD gestartet");

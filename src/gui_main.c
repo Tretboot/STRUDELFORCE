@@ -29,6 +29,9 @@
 #include "livecode_ui.h"
 #include "tfmx_player.h"
 #include "mod_player.h"
+#ifdef ENABLE_SID
+#include "sid_player.h"
+#endif
 #include "amiga_intro.h"
 #include "win_audio.h"
 #include "soundgodizer.h"
@@ -484,6 +487,11 @@ static int           s_music_toast_timer = 0;
 static ModPlayer     s_mod;        /* Game-Tab MOD-Player */
 static uint8_t       s_mod_buf[128 * 1024];
 static int           s_mod_active = 0;
+#ifdef ENABLE_SID
+static SidPlayer     s_sid;        /* PSID-Player (Turrican 1/2 C64) */
+static uint8_t       s_sid_buf[70000];
+#endif
+static int           s_sid_active = 0;
 static uint32_t      s_track_ticks = 0; /* Laufzeit des aktuellen Songs (fuer Auto-Rotation) */
 
 /* Explorer State */
@@ -1210,25 +1218,24 @@ static void apply_demoscene_postprocess(void) {
 
 /* v0.3.1 Kuratierter, sparsamer Soundtrack: 100% Amiga & PC Paritaet */
 static const EmbeddedTrack EMBEDDED_TRACKS[] = {
-    { EMB_TFMX_T3W1_NAME,         EMB_TFMX_T3W1,         sizeof(EMB_TFMX_T3W1),         EMB_SAM_T3W1,         sizeof(EMB_SAM_T3W1),         0 }, /* 0: Turrican 3: World 1 Factory (Action Theme) */
+    { EMB_SID_T1_NAME,            EMB_SID_T1,            sizeof(EMB_SID_T1),            NULL,                 0,                            2 }, /* 0: Turrican 1 (C64 SID) */
     { EMB_TFMX_BIFI_NAME,         EMB_TFMX_BIFI,         sizeof(EMB_TFMX_BIFI),         EMB_SAM_BIFI,         sizeof(EMB_SAM_BIFI),         0 }, /* 1: BiFi Adventure (Chris Huelsbeck) */
-    { EMB_TFMX_CYBER_NAME,        EMB_TFMX_CYBER,        sizeof(EMB_TFMX_CYBER),        EMB_SAM_CYBER,        sizeof(EMB_SAM_CYBER),        0 }, /* 2: Cybersty (Action Synth) */
+    { EMB_SID_T2_NAME,            EMB_SID_T2,            sizeof(EMB_SID_T2),            NULL,                 0,                            2 }, /* 2: Turrican 2 (C64 SID) */
     { EMB_TFMX_MADTV_NAME,        EMB_TFMX_MADTV,        sizeof(EMB_TFMX_MADTV),        EMB_SAM_MADTV,        sizeof(EMB_SAM_MADTV),        0 }, /* 3: Mad TV: Ongame 6 (Amiga Classic) */
-    { EMB_TFMX_SOFTMAN_NAME,      EMB_TFMX_SOFTMAN,      sizeof(EMB_TFMX_SOFTMAN),      EMB_SAM_SOFTMAN,      sizeof(EMB_SAM_SOFTMAN),      0 }, /* 4: Software Manager Titel (22 Subsongs!) */
-    { EMB_MOD_AIRWOLF2_NAME,      EMB_MOD_AIRWOLF2,      sizeof(EMB_MOD_AIRWOLF2),      NULL,                 0,                            1 }, /* 5: Airwolf 2 (Chiptune MOD) */
-    { EMB_MOD_OCEAN_LOADER_NAME,  EMB_MOD_OCEAN_LOADER,  sizeof(EMB_MOD_OCEAN_LOADER),  NULL,                 0,                            1 }, /* 6: Ocean Loader (Demoscene MOD) */
+    { EMB_TFMX_SOFTMAN_NAME,      EMB_TFMX_SOFTMAN,      sizeof(EMB_TFMX_SOFTMAN),      EMB_SAM_SOFTMAN,      sizeof(EMB_SAM_SOFTMAN),      0 }, /* 4: Software Manager Msx (Chris Huelsbeck) */
+        { EMB_MOD_OCEAN_LOADER_NAME,  EMB_MOD_OCEAN_LOADER,  sizeof(EMB_MOD_OCEAN_LOADER),  NULL,                 0,                            1 }, /* 6: Ocean Loader (Demoscene MOD) */
     { EMB_MOD_INTRO45_NAME,       EMB_MOD_INTRO45,       sizeof(EMB_MOD_INTRO45),       NULL,                 0,                            1 }, /* 7: Intro 45 Cracktro (MOD) */
     { EMB_MOD_INTRO31_NAME,       EMB_MOD_INTRO31,       sizeof(EMB_MOD_INTRO31),       NULL,                 0,                            1 }, /* 8: Intro 31 Cracktro (MOD) */
     { EMB_MOD_INTRO75_NAME,       EMB_MOD_INTRO75,       sizeof(EMB_MOD_INTRO75),       NULL,                 0,                            1 }, /* 9: Intro 75 Cracktro (MOD) */
 };
-#define TRACK_IDX_AIRWOLF2     5
-#define TRACK_IDX_OCEAN_LOADER 6
-#define TRACK_IDX_INTRO45      7
-#define TRACK_IDX_INTRO31      8
-#define TRACK_IDX_INTRO75      9
+#define TRACK_IDX_OCEAN_LOADER 5
+#define TRACK_IDX_INTRO45      6
+#define TRACK_IDX_INTRO31      7
+#define TRACK_IDX_INTRO75      8
+#define TRACK_IDX_MADTV        3
 
 /* Aliase fuer Abwaertskompatibilitaet mit Studio/Menue */
-#define TRACK_IDX_BLUE_MONDAY  TRACK_IDX_AIRWOLF2
+#define TRACK_IDX_BLUE_MONDAY  TRACK_IDX_MADTV   /* Airwolf 2 entfernt (Speicher) -> Mad TV */
 #define TRACK_IDX_WC_OFFICE    TRACK_IDX_OCEAN_LOADER
 #define TRACK_IDX_FAIRLIGHT    TRACK_IDX_INTRO45
 #define TRACK_IDX_SKIDROW      TRACK_IDX_INTRO31
@@ -1331,12 +1338,29 @@ static int music_play_embedded_direct(int idx, int subsong) {
     if (idx < 0 || idx >= EMBEDDED_TRACK_COUNT) idx = 0;
     const EmbeddedTrack *t = &EMBEDDED_TRACKS[idx];
     s_mod_active = 0;
+    s_sid_active = 0;
     s_tfmx_active = 0;
     s_song_start_wave = (int)s_game.wave;
     s_song_start_tick = s_game.tick;
     s_track_ticks = 0;
 
-    if (t->is_mod) {
+    if (t->is_mod == 2) {   /* PSID */
+#ifdef ENABLE_SID
+        if (sid_player_load(&s_sid, t->tfx, t->tfx_len) == 0 &&
+            sid_player_start(&s_sid, 0, GAME_AUDIO_RATE) == 0) {
+            s_sid_active = 1;
+            s_current_subsong = 0;
+            strncpy(s_current_track_name, t->name, sizeof(s_current_track_name) - 1);
+            s_current_track_name[sizeof(s_current_track_name) - 1] = '\0';
+            strcpy(s_current_track_type, "SID");
+            s_music_toast_timer = 180;
+            snprintf(s_status_msg, sizeof(s_status_msg), "MUSIK [SID]: %s", s_current_track_name);
+            return 1;
+        }
+#else
+        return 0;
+#endif
+    } else if (t->is_mod) {
         if (mod_player_load_mem(&s_mod, t->tfx, t->tfx_len)) {
             mod_player_start(&s_mod, GAME_AUDIO_RATE);
             s_mod.loops = 0;
@@ -1352,7 +1376,18 @@ static int music_play_embedded_direct(int idx, int subsong) {
     } else {
         if (tfmx_player_load_mem(&s_tfmx, t->tfx, t->tfx_len, (const int8_t *)t->sam, t->sam_len)) {
             if (subsong < 0) {
-                subsong = (s_tfmx.num_subsongs > 0) ? (int)(s_music_rng % s_tfmx.num_subsongs) : 0;
+                {   /* Software Manager Msx: Tracks 12-15 sind Spezial/Geraeusche (12: nervig, 13: tiefes Geraeusch, 14: weisses Rauschen, 15: Wasserfall) */
+                    int lim = (int)s_tfmx.num_subsongs;
+                    if (strstr(t->name, "Software Manager") && lim > 0) {
+                        int valid[32], n_val = 0, si;
+                        for (si = 0; si < lim; si++) {
+                            if (si < 12 || si >= 16) valid[n_val++] = si;
+                        }
+                        subsong = (n_val > 0) ? valid[s_music_rng % (uint32_t)n_val] : 0;
+                    } else {
+                        subsong = (lim > 0) ? (int)(s_music_rng % (uint32_t)lim) : 0;
+                    }
+                }
             } else if (subsong >= s_tfmx.num_subsongs) {
                 subsong = 0;
             }
@@ -1376,7 +1411,7 @@ static int music_play_embedded_direct(int idx, int subsong) {
 }
 
 static int music_play_embedded(int idx, int subsong) {
-    if (s_mod_active || s_tfmx_active) {
+    if (s_mod_active || s_tfmx_active || s_sid_active) {
         trigger_dj_fade(idx, subsong);
         return 1;
     }
@@ -1640,6 +1675,7 @@ static void playlist_scan_rec(const char *dir, int depth) {
             if (ext) {
                 int is_mod = (_stricmp(ext, ".mod") == 0);
                 int is_tfx = (_stricmp(ext, ".tfx") == 0);
+                if (_stricmp(ext, ".sid") == 0) is_mod = 2;   /* 2 = PSID */
                 if (is_tfx) {
                     /* Nur aufnehmen wenn .sam im selben Verzeichnis existiert */
                     char sam_check[300];
@@ -1680,6 +1716,32 @@ static int music_load_index(int idx) {
     if (idx < 0 || idx >= s_playlist_count) return 0;
     e = &s_playlist[idx];
 
+    if (e->is_mod == 2) {
+#ifdef ENABLE_SID
+        FILE *f = fopen(e->path, "rb");
+        size_t sz = 0;
+        s_tfmx_active = 0;
+        s_mod_active = 0;
+        s_sid_active = 0;
+        if (f) { sz = fread(s_sid_buf, 1, sizeof(s_sid_buf), f); fclose(f); }
+        if (sz >= 0x7C && sid_player_load(&s_sid, s_sid_buf, (uint32_t)sz) == 0 &&
+            sid_player_start(&s_sid, 0, GAME_AUDIO_RATE) == 0) {
+            char *dot;
+            s_sid_active = 1;
+            s_track_ticks = 0;
+            strncpy(s_current_track_name, e->name, sizeof(s_current_track_name) - 1);
+            dot = strrchr(s_current_track_name, '.');
+            if (dot) *dot = '\0';
+            strcpy(s_current_track_type, "SID");
+            s_music_toast_timer = 180;
+            snprintf(s_status_msg, sizeof(s_status_msg), "[SID] %s", s_current_track_name);
+            return 1;
+        }
+        return 0;
+#else
+        return 0;
+#endif
+    }
     if (e->is_mod) {
         FILE *f = fopen(e->path, "rb");
         long size = 0;
@@ -1710,6 +1772,7 @@ static int music_load_index(int idx) {
         return 0;
     } else {
         s_mod_active = 0;
+        s_sid_active = 0;
         s_tfmx_active = 0;
         if (tfmx_player_load(&s_tfmx, e->path, NULL)) {
             char *dot;
@@ -1736,6 +1799,16 @@ static void music_play_campaign_level(int level) {
     int emb_id = camp_map[idx];
 
     s_last_subsong_reason = -1;
+    if (level == 1 || level == 3) {   /* SID statt Turrican-3-TFMX */
+        int si;
+        const char *want = (level == 1) ? "Turrican_1.sid" : "Turrican_2.sid";
+        for (si = 0; si < s_playlist_count; si++) {
+            if (_stricmp(s_playlist[si].name, want) == 0 && music_load_index(si)) {
+                snprintf(s_status_msg, sizeof(s_status_msg), "LEVEL %d: %s", level, s_current_track_name);
+                return;
+            }
+        }
+    }
     if (music_play_embedded(emb_id, 0)) {
         snprintf(s_status_msg, sizeof(s_status_msg), "LEVEL %d: %s", level, s_current_track_name);
     }
@@ -1755,7 +1828,17 @@ static void music_play_next(void) {
         int idx = (int)(s_music_rng % (uint32_t)s_playlist_count);
         if (music_load_index(idx)) {
             if (s_tfmx_active && s_tfmx.num_subsongs > 1) {
-                int r_sub = (int)(s_music_rng % s_tfmx.num_subsongs);
+                int r_lim = (int)s_tfmx.num_subsongs;
+                int r_sub;
+                if (strstr(s_current_track_name, "Software Manager") && r_lim > 0) {
+                    int valid[32], n_val = 0, si;
+                    for (si = 0; si < r_lim; si++) {
+                        if (si < 12 || si >= 16) valid[n_val++] = si;
+                    }
+                    r_sub = (n_val > 0) ? valid[s_music_rng % (uint32_t)n_val] : 0;
+                } else {
+                    r_sub = (r_lim > 0) ? (int)(s_music_rng % (uint32_t)r_lim) : 0;
+                }
                 s_current_subsong = r_sub;
                 tfmx_player_start(&s_tfmx, (uint8_t)r_sub);
                 snprintf(s_status_msg, sizeof(s_status_msg), "TFMX [%d/%d]: %s",
@@ -1812,6 +1895,7 @@ static void start_game(int mode) {
     s_active_mode = mode;
     s_pad_start_prev = 0;
     s_mod_active = 0;
+    s_sid_active = 0;
     s_tfmx_active = 0;
     s_last_wave = s_game.wave;          /* = 0, Song wechselt bei Wave 1 */
     s_last_campaign_level = 1;
@@ -2950,13 +3034,13 @@ typedef struct {
 /* v0.3.1 Kuratierte Credits-Playlist (Startet mit Software Manager!) */
 static const CreditSongStep s_credit_playlist[] = {
     { 4,  0 }, /* Phase 0: Software Manager Titel Subsong 0 (Opening & Overview) */
-    { 6,  0 }, /* Phase 1: Ocean Loader (Demoscene MOD Atmosphaere) */
+    { 5,  0 }, /* Phase 1: Ocean Loader (Demoscene MOD Atmosphaere) */
     { 4, 21 }, /* Phase 2: Software Manager Titel Subsong 21 (Amiga Heritage Thema) */
-    { 5,  0 }, /* Phase 3: Airwolf 2 Chiptune (8-Bit MOD) */
+    { 3,  0 }, /* Phase 3: Mad TV Ongame 6 (TFMX) */
     { 1,  0 }, /* Phase 4: BiFi Adventure (Chris Huelsbeck TFMX) */
-    { 7,  0 }, /* Phase 5: Intro 45 Cracktro (MOD) */
-    { 2,  0 }, /* Phase 6: Cybersty (Action Synth TFMX) */
-    { 0,  0 }  /* Phase 7: Turrican 3 World 1 Factory (TFMX) */
+    { 6,  0 }, /* Phase 5: Intro 45 Cracktro (MOD) */
+    { 2,  0 }, /* Phase 6: Turrican 2 (C64 SID, ersetzt Cybersty) */
+    { 0,  0 }  /* Phase 7: Turrican 1 (C64 SID) */
 };
 #define CREDIT_PLAYLIST_COUNT (int)(sizeof(s_credit_playlist) / sizeof(s_credit_playlist[0]))
 
@@ -3627,11 +3711,85 @@ static void draw_enemy_tank(int ex, int ey, int hp, int max_hp, int frame, int d
  * 7 Zustaende: WADDLE, STOP, CHARGE (rot gluehend), FIRE (Riesenlaser),
  *             COOLDOWN (2x Schaden), FLEE (Turrican-2 Flucht), DYING.
  * ============================================================================ */
+/* ----------------------------------------------------------------------------
+ * WUG-VEKTOR (2D, Ganzzahl, Vorlage: ref/wug-test.png, Berko 1958)
+ * Kontur als Polygon (x,y relativ zum Fusspunkt, y negativ = oben, facing=+1).
+ * Charge-Umriss-Nachzeichnen, blaue Augen, Geist-Aufstieg.
+ * ---------------------------------------------------------------------------- */
+static const signed char WUG_VEC_BODY[][2] = {
+    {-8,-2},{-9,-8},{-6,-14},{0,-17},{5,-16},{8,-12},{5,-9},{9,-6},{8,-2},{4,0},{-3,0},{-8,-2}
+};
+#define WUG_VEC_BODY_N 12
+static const signed char WUG_VEC_LEGS[][2] = { {-2,0},{-3,8},{-6,9},{3,0},{4,8},{7,8} };
+
+static void draw_wug_vec_outline(int fx, int fy, int facing, int sc, int prog, uint32_t col) {
+    int segs = WUG_VEC_BODY_N - 1;
+    int pos, i, full, rem, x0, y0, x1, y1, L;
+    if (prog > 256) prog = 256;
+    pos = prog * segs; full = pos / 256; rem = pos % 256;
+    for (i = 0; i < segs && i <= full; i++) {
+        x0 = fx + facing * WUG_VEC_BODY[i][0] * sc;     y0 = fy + WUG_VEC_BODY[i][1] * sc;
+        x1 = fx + facing * WUG_VEC_BODY[i + 1][0] * sc; y1 = fy + WUG_VEC_BODY[i + 1][1] * sc;
+        if (i == full) { x1 = x0 + (x1 - x0) * rem / 256; y1 = y0 + (y1 - y0) * rem / 256; }
+        draw_line(x0, y0, x1, y1, col);
+    }
+    if (prog >= 256) {
+        for (L = 0; L < 6; L += 3) {
+            draw_line(fx + facing * WUG_VEC_LEGS[L][0] * sc, fy + WUG_VEC_LEGS[L][1] * sc,
+                      fx + facing * WUG_VEC_LEGS[L+1][0] * sc, fy + WUG_VEC_LEGS[L+1][1] * sc, col);
+            draw_line(fx + facing * WUG_VEC_LEGS[L+1][0] * sc, fy + WUG_VEC_LEGS[L+1][1] * sc,
+                      fx + facing * WUG_VEC_LEGS[L+2][0] * sc, fy + WUG_VEC_LEGS[L+2][1] * sc, col);
+        }
+    }
+}
+
+static void draw_wug_vec_eye(int fx, int fy, int facing, int sc, uint32_t col) {
+    draw_rect(fx + facing * 2 * sc - sc, fy - 11 * sc, 2 * sc, 2 * sc, col);
+}
+
+static void draw_wug_ghost(int fx, int fy, int facing, int t) {
+    static const signed char wob[8] = {0,1,2,1,0,-1,-2,-1};
+    int rise = t * 2, wx;
+    uint32_t col;
+    if (rise > 90) return;
+    wx = fx + wob[(t / 4) & 7];
+    col = (rise < 50) ? 0x80C0FF : ((rise < 75) ? 0x4080C0 : 0x204060);
+    draw_wug_vec_outline(wx, fy - rise, facing, 1, 256, col);
+    draw_wug_vec_eye(wx, fy - rise, facing, 1, 0x30A0FF);
+}
 static void draw_enemy_wug(int ex, int ey, int state, int state_timer, int facing, int frame) {
-    uint32_t body_main = 0x38A060;
-    uint32_t body_hi   = 0x60D090;
-    uint32_t body_dark = 0x185838;
+    /* Wug Emotionen / Stile aus ref/different style of wugs.png:
+     * - WADDLE/Normal: small/happy wug (#50A8E0 Himmelblau)
+     * - COOLDOWN/Erschoepft: tired wug (#4878A0 sitzend, Beine nach vorne!)
+     * - FLEE/Flucht: existential wug (#181024 Schwarz/Dunkellila, Panik)
+     * - STOP/Telegraph: business wug (#284068 Marineblau mit Krawatte)
+     * - CHARGE/FIRE: laser charge (#FF3020 rot/orange gluehend mit blauem Vektor-Overlay) */
+    uint32_t body_main = 0x50A8E0;
+    uint32_t body_hi   = 0x88C8F0;
+    uint32_t body_dark = 0x205888;
     uint32_t beak      = 0xFFB020;
+
+    if (state == WUG_ST_COOLDOWN) {
+        /* tired wug: muedes, ausgewaschenes Blau */
+        body_main = 0x4878A0;
+        body_hi   = 0x7098B8;
+        body_dark = 0x284868;
+    } else if (state == WUG_ST_FLEE) {
+        /* existential wug: existential dread (tiefschwarz mit lila Touch) */
+        body_main = 0x181024;
+        body_hi   = 0x382848;
+        body_dark = 0x08040C;
+    } else if (state == WUG_ST_STOP) {
+        /* business wug: serious navy */
+        body_main = 0x284068;
+        body_hi   = 0x486898;
+        body_dark = 0x102038;
+    } else if (state == WUG_ST_CHARGE || state == WUG_ST_FIRE) {
+        /* laser wug: rot pulsierender Kern */
+        body_main = ((frame / 4) % 2 == 0) ? 0xFF3020 : 0xFF7040;
+        body_hi   = 0xFFA060;
+        body_dark = 0x901010;
+    }
     int step, bob, lean, k, r, cx, cy;
     int leg_a, leg_b, spread, eye_col, eye_x, eye_y, beak_x, beak_y, tip_x, tip_y;
     int flick, llen, lx, ly;
@@ -3642,6 +3800,7 @@ static void draw_enemy_wug(int ex, int ey, int state, int state_timer, int facin
         draw_line(ex + 2, ey, ex + 5, ey + 12, body_dark);
         set_pixel(ex - 5, ey + 12, body_dark);
         set_pixel(ex + 5, ey + 12, body_dark);
+        draw_wug_ghost(ex, ey, facing, state_timer);
         r = 4 + state_timer;
         if (r > 22) r = 22;
         for (k = 0; k < 12; k++) {
@@ -3663,13 +3822,22 @@ static void draw_enemy_wug(int ex, int ey, int state, int state_timer, int facin
     lean = (state == WUG_ST_WADDLE) ? facing : ((state == WUG_ST_FIRE) ? -facing * 2 : ((state == WUG_ST_FLEE) ? -facing * 3 : 0));
     ey  += (state == WUG_ST_CHARGE) ? 2 : ((state == WUG_ST_COOLDOWN) ? 3 : bob);
 
-    /* Zwei duenne Beine mit kleinen Krallen (Bein A hinten, Bein B vorne) */
-    draw_line(ex - facing * spread, ey, ex - facing * (spread + 2) - facing * leg_a, ey + 10, body_dark);
-    set_pixel(ex - facing * (spread + 2) - facing * leg_a, ey + 10, body_dark);
-    set_pixel(ex - facing * (spread + 2) - facing * leg_a + facing, ey + 10, body_dark);
-    draw_line(ex + facing * spread, ey, ex + facing * (spread + 2) + facing * leg_b, ey + 10, body_main);
-    set_pixel(ex + facing * (spread + 2) + facing * leg_b, ey + 10, body_main);
-    set_pixel(ex + facing * (spread + 2) + facing * leg_b + facing, ey + 10, body_main);
+    /* Beine: TIRED WUG sitzt auf dem Boden, Beine nach vorne gestreckt! Sonst watschelnde Vogelbeine */
+    if (state == WUG_ST_COOLDOWN) {
+        /* Sitzend: Po/Bauch liegt auf; Beine nach vorne ausgestreckt (wie tired wug in Zeichnung) */
+        draw_line(ex - facing * 2, ey + 2, ex + facing * 6, ey + 4, body_dark);
+        draw_line(ex + facing * 6, ey + 4, ex + facing * 10, ey + 1, body_dark);
+        draw_line(ex + facing * 2, ey + 2, ex + facing * 8, ey + 5, body_main);
+        draw_line(ex + facing * 8, ey + 5, ex + facing * 12, ey + 2, body_main);
+    } else {
+        /* Zwei duenne Beine mit kleinen Krallen (Bein A hinten, Bein B vorne) - Watschelgang */
+        draw_line(ex - facing * spread, ey, ex - facing * (spread + 2) - facing * leg_a, ey + 10, body_dark);
+        set_pixel(ex - facing * (spread + 2) - facing * leg_a, ey + 10, body_dark);
+        set_pixel(ex - facing * (spread + 2) - facing * leg_a + facing, ey + 10, body_dark);
+        draw_line(ex + facing * spread, ey, ex + facing * (spread + 2) + facing * leg_b, ey + 10, body_main);
+        set_pixel(ex + facing * (spread + 2) + facing * leg_b, ey + 10, body_main);
+        set_pixel(ex + facing * (spread + 2) + facing * leg_b + facing, ey + 10, body_main);
+    }
 
     /* Rundlicher Koerperrumpf (14px) mit Lichtkante, Schwanz-Zipfel zeigt nach hinten */
     draw_voxel(ex - 7 + lean, ey - 12, 14, 12, 3, body_main);
@@ -3701,6 +3869,13 @@ static void draw_enemy_wug(int ex, int ey, int state, int state_timer, int facin
     set_pixel(eye_x, eye_y, eye_col);
     set_pixel(eye_x + facing, eye_y, (state == WUG_ST_CHARGE || state == WUG_ST_COOLDOWN) ? eye_col : 0x101810);
 
+    /* CHARGE: Vektor-Umriss wird nachgezeichnet (wie Rundum-Laser), Telegraph = 60 Ticks;
+     * die Augen wechseln dabei auf Blau */
+    if (state == WUG_ST_CHARGE) {
+        draw_wug_vec_outline(ex + lean, ey, facing, 1, state_timer * 256 / 60 + 8, 0x40A0FF);
+        draw_wug_vec_eye(ex + lean, ey, facing, 1, 0x30A0FF);
+    }
+
     /* CHARGE: Funken-Set-Pixel an der Schnabelspitze (nur Pulsphase 1) */
     if (state == WUG_ST_CHARGE && (state_timer / 4) % 2 == 1) {
         set_pixel(tip_x + facing, tip_y - 1, 0xFFFF40);
@@ -3718,14 +3893,20 @@ static void draw_enemy_wug(int ex, int ey, int state, int state_timer, int facin
         draw_rect(lx, ly + 2, llen, 4, 0xFFFFFF);
     }
 
-    /* COOLDOWN: zwei dampfende Set-Pixel ueber dem Kopf, Position wechselt alle 6 Ticks */
-    if (state == WUG_ST_COOLDOWN) {
-        if ((frame / 6) % 2 == 0) {
-            set_pixel(ex - 2 + lean, ey - 15, 0x809090);
-            set_pixel(ex + 2 + lean, ey - 17, 0x809090);
-        } else {
-            set_pixel(ex + 2 + lean, ey - 15, 0x809090);
-            set_pixel(ex - 2 + lean, ey - 17, 0x809090);
+    /* Emotions-Zusaetze je nach Wug-Stil aus der Referenz-Zeichnung: */
+    if (state == WUG_ST_STOP) {
+        /* Business Wug: kleine rote Krawatte & Aktentasche */
+        draw_line(ex + facing * 2 + lean, ey - 7, ex + facing * 3 + lean, ey - 2, 0xFF2030);
+        draw_rect(ex - facing * 8 + lean, ey, 4, 3, 0x604020); /* Aktentasche */
+    } else if (state == WUG_ST_FLEE) {
+        /* Existential Wug: kleine krause Sorgen-Wolke ueber dem Kopf (wie in Zeichnung) */
+        int cy = ey - 16 + ((frame / 4) % 2);
+        draw_line(ex - 3 + lean, cy, ex + 3 + lean, cy, 0x807090);
+        draw_line(ex - 2 + lean, cy - 2, ex + 2 + lean, cy - 2, 0x605070);
+    } else if (state == WUG_ST_COOLDOWN) {
+        /* Tired Wug: Schnarchen 'z' / Dampf ueber dem Kopf */
+        if ((frame / 8) % 2 == 0) {
+            draw_char(ex - 2 + lean, ey - 18, 'z', 0x80A0C0, 1);
         }
     }
 }
@@ -5953,12 +6134,18 @@ static int run_headless_tests(void) {
 
     /* 5. Embedded Soundtracks */
     {
-        if (EMB_TFMX_T3W1_LEN > 0 && EMB_SAM_T3W1_LEN > 0) {
-            pass++; printf("  [PASS] Embedded Turrican 3 World 1 TFMX & Paula-Samples (%u + %u Bytes)\n",
-                           EMB_TFMX_T3W1_LEN, EMB_SAM_T3W1_LEN);
+#ifdef ENABLE_SID
+        if (EMB_SID_T1_LEN > 0 && EMB_SID_T2_LEN > 0 &&
+            sid_player_load(&s_sid, EMB_SID_T1, EMB_SID_T1_LEN) == 0 &&
+            sid_player_start(&s_sid, 0, GAME_AUDIO_RATE) == 0) {
+            pass++; printf("  [PASS] Embedded Turrican 1/2 SID (%u + %u Bytes), T1 startet\n",
+                           EMB_SID_T1_LEN, EMB_SID_T2_LEN);
         } else {
-            fail++; printf("  [FAIL] Embedded Turrican 3 World 1 TFMX\n");
+            fail++; printf("  [FAIL] Embedded Turrican SID\n");
         }
+#else
+        printf("  [SKIP] Embedded SID (deaktiviert)\n");
+#endif
     }
 
     /* 6. Soundgodizer Modus-Toggle */
@@ -6128,9 +6315,8 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
     {
         /* Jukebox-Library: Kuratierte Klassiker und Chiptunes zuerst scannen */
         static const char *priority_dirs[] = {
-            "TFMX Professional\\Turrican 3",
+            "SID",
             "TFMX Professional\\BiFi Adventure",
-            "TFMX Professional\\Cybersty",
             "TFMX Professional\\Mad TV",
             "MOD"
         };
@@ -6144,7 +6330,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
     /* Allererster Start: Zufaelliges Cracktro-MOD (Fairlight / Skid Row / Paradox) */
     s_last_wave = s_game.wave;
     {
-        int initial_cracktro = TRACK_IDX_FAIRLIGHT + (rand() % 3);
+        int initial_cracktro = 0; /* Sofort Turrican 1 SID (Track 0) anspielen! */
         music_play_embedded(initial_cracktro, 0);
     }
 
@@ -6482,6 +6668,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
                         /* Auto-Rotation fuer kurze Looping-MODs (z.B. 3c minichip):
                          * Nach mehrmaligem Loop (oder 1-2 Minuten) naechsten Track starten */
                         s_track_ticks++;
+                        if (s_sid_active && s_track_ticks > 50 * 150) music_play_next();
                         if (s_mod_active && ((s_mod.loops >= 4 && s_track_ticks > 50 * 30) || s_track_ticks > 50 * 120)) {
                             music_play_next();
                         }
@@ -6574,6 +6761,11 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 
                 /* 16574 Hz Audio rendern & in den Transport-Ring legen
                  * (MOD-Audio: im Spiel, im Menu/Loading/Game-Over UND im TAB_INTRO Cracktro!) */
+#ifdef ENABLE_SID
+                if (s_sid_active && (s_gui_state != GUI_STATE_STUDIO || s_current_tab == TAB_INTRO)) {
+                    sid_player_render(&s_sid, abuf, WIN_AUDIO_BUF_SAMPLES);
+                } else
+#endif
                 if (s_mod_active && (s_gui_state != GUI_STATE_STUDIO || s_current_tab == TAB_INTRO)) {
                     mod_player_render(&s_mod, abuf, WIN_AUDIO_BUF_SAMPLES);
                 } else if (s_gui_state == GUI_STATE_STUDIO && s_current_tab == TAB_EXPLORER && s_exp_mod_playing) {

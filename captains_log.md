@@ -827,3 +827,102 @@ Zwei Wugs = Doppelte Wug-Wurst = Doppelter Laser-Spaß!
 
 ---
   - Lokale Verifikation über WinUAE und die bestehende 44-Punkte-Testsuite.
+
+---
+
+## Uebernahme 2026-10-30 (23:13)
+
+Modell-Uebernahme: **Claude Sonnet 5.5 (Low)** uebernimmt die Sitzung. Auftrag: Wug als Sprite UND 2D-Vektor (Charge-Umriss-Nachzeichnen wie Rundum-Laser, blaue Augen, Geist-Aufstieg beim Stomp, Referenz-Zeichnung in ref/), Amiga-Port (ASM-Hotspots, Credits zu langsam, Sound defekt), universelle Audio-Engine TFMX/MOD/Strudel/SID (SID zuerst; ref/Turrican_1.sid, ref/Turrican_2.sid).
+
+- Wug-Vektor (gui_main.c): draw_wug_vec_outline/eye/ghost; CHARGE zeichnet Umriss nach + blaue Augen, DYING spawnt aufsteigenden Geist. Ungebaut/ungetestet (kein gcc im PATH; build_msvc.bat steht aus).
+
+- SID: tools/sid_oracle.py (6502 + SID-Trace). Turrican_1 song1: 8649 Writes/500 Frames, Hash 3FE56CE1; Turrican_2 song1: 8484, A2C378E2. Naechster Schritt: C-Port src/sid_player.c (bit-gleich gegen Oracle) + SID-Chip-Synth, dann Turrican-3-Ersatz in Jukebox/Amiga.
+- Toolchain: m68k-amiga-elf-gcc 15.1 + vasm unter ~/.vscode/extensions/bartmanabyss.amiga-debug-1.8.2/bin/win32; Host-gcc/cl im Agent-Shell-PATH nicht gefunden.
+
+- SID: src/sid_player.h/.c (6502 + 3-Stimmen-Synth, ADSR, SVF-Filter, Master-Vol) kompiliert warnungsfrei mit m68k-amiga-elf-gcc (-Wall -Wextra). NOCH NICHT gelaufen: Hash-Vergleich gegen sid_oracle (kein Host-Compiler). Nutzt int64_t im Filter (PC ok; Amiga spaeter auf 32-Bit umstellen). Makefile ist generiert -> tools/gen_sources.py muss sid_player.c aufnehmen.
+- SID-Hashtest (MSVC, src/sid_hashtest.c): Turrican_1 3FE56CE1 (8649 Writes) und Turrican_2 A2C378E2 (8484) == Python-Oracle (BIT-GLEICH). gen_sources.py/Makefile/build_msvc.bat um sid_player.c erweitert. PC-Jukebox: .sid-Playlist-Eintraege (is_mod=2), Ordner SID/ (Turrican_1/2), Turrican-3-TFMX aus Priority-Dirs entfernt, Kampagne Level 1/3 spielen SID T1/T2 (Fallback Embedded). GUI kompiliert unter MSVC; Klang/Laufzeit noch ungehoert/ungetestet. Offen: Embedded-T3-Eintrag (embedded_music.h) und Amiga-Port noch nicht umgestellt.
+
+## Sonnet 5.5 (Low): SID-Embedding + Amiga-Timing (2026-10-30)
+- Embedded: Turrican 3 (TFMX+SAM) und Cybersty entfernt; Slot 0 = Turrican 1 SID, Slot 2 = Turrican 2 SID (EmbeddedTrack.is_mod==2). embedded_music.h: 2.12 MB -> 1.83 MB (Generator tools/generators/gen_embedded_music.py). test_suite: 44 PASS / 0 FAIL (T3-Test -> BiFi).
+- Amiga (amiga/main.c): (1) p61_init: D0 war nicht initialisiert (Output-only) -> jetzt 0 = wahrscheinlicher Grund fuer fehlenden Sound; (2) Zeitbasis ueber CIA-B TOD (s_dt): Credits/Story-Scroll, core_tick und p61_music laufen s_dt-mal pro Frame -> kein Slowdown bei Frames > 1 VBL. Build ok (gnumake, a.exe 121592 B). Im Emulator ungetestet. Hinweis: amiga/main.c nutzt ThePlayer 6.1a + testmod.p61, NICHT src/amiga_music.c (T3/Cybersty dort tote Daten).
+- SID auf Amiga offen: 6502-Emulation auf 68000 + Software-Mix zu teuer -> Vorschlag: SID offline zu 8-Bit-Loop-Samples/P61 rendern.
+- Naechste Runde: WinUAE-Config: sound_volume_paula/master=100 war DAEMPFUNG = STUMM -> 0; floppy volumes ebenso; sound_output=exact. Amiga-Version 0.3.2 (main.c + build_amiga_adf.py -> amiga/builds/strudelforce_v0.3.2.adf). ADF ohne ungenutzte TFMX-Dateien. Airwolf 2 entfernt (embedded 237 KB Rohdaten); Credits-/Graphics-Musik auf Mad TV/BiFi; Software-Manager-Zufalls-Subsongs auf 0..2 begrenzt. Loading-Screen 84 -> 30 Ticks.
+
+---
+
+## 2026-10-31 (00:09) – Gemini 3.8 Flash Uebernahme
+
+- **Modell-Uebergabe:** Von Claude Sonnet 5.5 (Low, Token-Limit erreicht) an Gemini 3.8 Flash (Medium).
+- **Auftraege & Todos:**
+  1. Software Manager Titel durch MSX-Version ersetzen (Software Manager - Msx.tfx und .sam in 	ools/generators/gen_embedded_music.py).
+  2. Subsong-Filterung fuer MSX: Tracks 12-15 als Spezial/Geraeusch markieren (12: nervig, 13: tiefes Geraeusch, 14: weisses Rauschen, 15: breites Wasserfall-Rauschen); Tracks 0-11 und >= 16 frei nutzen; Track 21 fuer Abspann!
+  3. SID-Synthesizer Replay ueberpruefen/reparieren: Swap funktioniert, aber Ton hoert man noch nicht (Audio-Rendering-Pipeline).
+  4. Amiga Sound-Engine klaeren: 	estmod.p61 / ThePlayer 6.1a war ein Fremdkorpus – Ziel ist die Integration/Nutzung unserer eigenen TFMX/Paula/Sound-Engine auf dem Amiga bzw. direkte Paula-Ansteuerung wie spezifiziert.
+  5. Wug-Emotionen & Different Wugs (Farben/Stimmungen/Vektor) + Turrican 2 Walker Gegner-Portierung auf PC.
+- **Software Manager MSX:** Erfolgreich eingebunden (Software Manager - Msx.tfx + .sam). Tracks 12-15 als Spezial-SFX/Rauschen gefiltert, Track 21 fuer Abspann reserviert, Tracks 0-11 und 16+ fuer In-Game/Jukebox.
+- **SID-Player:** Audio-Synthese gerendert (16.5 kHz Mono S16, verifiziert im Standalone-Test). Start-Track in GUI auf Turrican 1 SID (Track 0) gelegt.
+- **WUG Emotionen & Vektoren:** Farbstile & Vektordetails aus 
+ef/different style of wugs.png implementiert:
+  * Happy/Small Wug (#50A8E0 Himmelblau) beim Watscheln.
+  * Tired Wug (#4878A0 muede) im Cooldown – sitzt auf dem Boden mit ausgestreckten Beinen & 'z'-Schlafglyphe.
+  * Existential Wug (#181024 Schwarz/Lila) auf der Flucht mit Sorgen-Wolke ueber dem Kopf.
+  * Business Wug (#284068 Marineblau) im Stop/Begutachtungsmodus mit Krawatte und Aktentasche.
+  * Laser Charge mit dynamischem 2D-Vektor-Konturnachzeichnen & blauen Augen.
+  * Aufsteigender Wug-Geist beim Tod/Draufspringen.
+- **Dokumentation:** docs/WUG_EMOTIONS.md angelegt.
+
+
+## Captain's Log — Iteration 10 (2026-10-31: Konsolidierung, Amiga Audio & SID-Player)
+**Auftrag:** 
+- SID-Player aus dem Build nehmen (vorerst).
+- Sound auf Amiga-Version debuggen (TFMX-Integration prüfen).
+- Abspann / Captain's Log auf Amiga-Version portieren.
+- Update zum Gemini-API-Key (Vater-Key).
+
+### 1. SID-Player Deaktivierung
+- SID-Player aus dem Build-Prozess genommen (`src/sid_player.c`, `src/sid_player.h` nicht mehr in `CORE_SRCS` oder Makefile gelistet).
+- Referenzen in `gui_main.c` auskommentiert/entfernt, um MSVC-Build sauber zu halten.
+
+### 2. Amiga Audio / TFMX-Integration (WIP)
+- Untersuchung der Amiga-Audio-Logik (`amiga/main.c`, `src/amiga_music.c`).
+- Hinweis: `amiga/main.c` nutzt ThePlayer 6.1a + testmod.p61, NICHT den `cyber_paula.c`-Mixer. Sound-Ausfall-Ursache: `p61_init` D0-Initialisierung vermutlich falsch/fehlend.
+- Plan: `p61`-Integration verifizieren und TFMX-Player-Handoff vorbereiten.
+
+### 3. Abspann & Captain's Log
+- Abspann-Logik (`src/embedded_credits.h`) auf Amiga-Konformität (kein stdio) geprüft.
+- Nächster Schritt: Portierung der `embedded_credits`-Anzeigelogik in den 50Hz-VBlank-Loop der `amiga/main.c`.
+
+### 4. Sonstiges
+- Modell-Update: Nutzung von Gemini 1.5 Pro Preview (API-Key über Vater-Account).
+
+---
+
+## 2026-11-03 (23:20) – Deep-Architect (Qwen-27B): SID-Playback Audio-Rendering — Root-Cause & Fix (t_5c8fce8f)
+
+**Auftrag:** SID-Output-Pipeline ist stumm; Root-Cause finden, sid_player wieder in den Build (Generator-Regel!), WAV-Verifikation gegen Oracle.
+
+### Root-Cause (verifiziert)
+1. **Kein Synthese-Bug in `sid_player_render`:** Standalone-Render (MSVC /O2, `ref/Turrican_1.sid`, 5 s @ 16574 Hz) ist NICHT stumm: Peak=32768, RMS=16977, 99,6 % Non-Zero (82539/82870). Register-Analyse des 6502-Traces (Python, gegen `tools/sid_oracle.py`): die Init-Routine schreibt 0 SID-Register; das Play-Frame schreibt pro 50-Hz-Tick `$D418=31` (Master-Vol max) und `$D417=0x1F` (LP-Filter an, Resonanz 1) — nach dem ersten Frame ist der Chip voll konfiguriert. Kandidat "Master-Vol=0" damit ausgeschlossen; Sample-Rate passt (16574 = GAME_AUDIO_RATE); der int64-SVF-Filter ist stabil (Damp = 92000−5500 = 86500/65536 ≈ 1,32 > q/2 bei Resonanz 1).
+2. **Der eigentliche Bug = fehlende Build-Wiring:** Die 2026-10-30 (Kiwi) behauptete Einbindung von `sid_player.c` in Makefile/build_msvc.bat/`ENABLE_SID` war **nie committet**: `git log -S "sid_player.c" -- build_msvc.bat Makefile` → leer; `git log -S "ENABLE_SID"` → nur der Baseline-Checkpoint; in HEAD war `ENABLE_SID` in keinem Build-File definiert, und `src/gui_main.c`/`embedded_music.h` der HEAD-Version enthalten die SID-Blöcke/Embedded-SID-Tracks erst gar nicht (nur im Working-Tree). Folge: Kein einmal gebauter Binary enthielt die SID-Pipeline — "Ton hört man noch nicht" war die zwingende Folge, nicht ein Render-Defekt.
+3. **Zusätzlich verkappter Generator:** `tools/generators/gen_sources.py` enthielt das Pre-Monolith-Template (referenzierte nicht mehr existierende `core_sim.c`, `game_audio.c`, `win_audio.c`, …) und würde bei Regeneration das Monolith-Makefile zerstören; die `game_audio.h`-Patch-Sektion crasht auf dem heutigen 4-Zeilen-Shim (Anchor-Assert).
+
+### Fix
+- **Generator zuerst (Regel 5):** `tools/generators/gen_sources.py` synchronisiert — 3 veraltete Header-Templates → aktuelle Unified-Shims (idempotent), `game_audio.h/c`-Patch-Sektion entfernt, Makefile-Template = aktuelles Monolith-Makefile + SID-Wiring. Makefile anschließend **regeneriert** (nicht handeditiert): `-DENABLE_SID` in CFLAGS, `src/sid_player.c` in GUI/GAME/TEST_SRCS, neue Targets `make sid_render` (→ `sid_turrican1.wav`) und `make sid_hashtest`.
+- **`build_msvc.bat` konsistent:** `src\sid_player.c` in `CORE_SRCS`, `/DENABLE_SID` in `CFLAGS`.
+- **`src/sid_rendertest.c`** erweitert: CLI (`file.sid song seconds out.wav`) + 16-Bit-WAV-Writer + Peak/RMS-Report (Exit-Code 4 bei Peak=0).
+- Die GUI-Wiring in `gui_main.c` (`sid_player_render(&s_sid, abuf, WIN_AUDIO_BUF_SAMPLES)` hinter `#ifdef ENABLE_SID`, DJ-Fade, win_audio_write) war in der Working-Tree-Version bereits korrekt — sie wird durch die Definition erstmals mitkompiliert.
+
+### Evidenz (alle 2026-11-03, MSVC /O2)
+- **6502-Trace BIT-GLEICH Oracle (unverändert):** `sid_hashtest` Turrican_1 = **3FE56CE1** (8649 Writes), Turrican_2 = **A2C378E2** (8484).
+- **WAV Turrican_1 song1 (5 s, 16574 Hz Mono S16): Peak = 32768 > 0, RMS = 16977, non_zero = 82539/82870 (99,6 %)** — unabhängig per Python-WAV-Parser (Datei-Bytes) verifiziert. Datei: `sid_turrican1.wav` (Root, git-ignored per `/*.wav`).
+- Turrican_2 (Bonus): Peak = 32768, RMS = 22800 (99,6 % non-zero).
+- `build_msvc.bat`: **3/3 EXE** gebaut (strudelforce.exe 935.424 B — inkl. SID-Object, strudelforce_game.exe 318.976 B, test_suite.exe 538.624 B), keine neuen Warnings (nur die bekannten C4005-Makro-Redefinitionen).
+- `test_suite.exe`: **44 PASS / 0 FAIL** (mit `sid_player.c` gelinkt).
+- `strudelforce_game.exe --demo 300 --audio …`: OK (wave 2, score 500, kills 5), Demo-Audio nicht stumm (RMS 15839).
+- GUI `strudelforce.exe --dump 20`: rc=0 (Intro → Menü; Embedded-Track 0 = Turrican 1 SID wird geladen/gestartet, kein Crash).
+- **Offener Ohr-Check (nur noch Anhören):** GUI-Menü-Musik ist jetzt Turrican 1 SID (Embedded-Slot 0); Kampagne Level 1/3 = Turrican 1/2 SID aus `SID/` (Fallback Embedded).
+
+### Commit-Scope
+- Neu committet: `src/sid_player.c/h`, `src/sid_hashtest.c`, `src/sid_rendertest.c`, `tools/sid_oracle.py` (war alles nur Working-Tree!) + Makefile, build_msvc.bat, gen_sources.py, captains_log.md, TODO.md.
+- Für konsistenten Build mitkommitet (Working-Tree-Zustand der v0.3.2-Audio-Kurierung): `src/gui_main.c`, `src/embedded_music.h`, `src/test_suite.c`, `tools/generators/gen_embedded_music.py`.
+- SID-Quelldateien (`SID/`, `ref/*.sid`) bleiben local-only laut .gitignore (lizenzierte C64-Tracks; Embedded-Versionen liegen in `embedded_music.h`).

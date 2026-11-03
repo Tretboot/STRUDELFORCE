@@ -1,4 +1,4 @@
-@echo off
+﻿@echo off
 rem ============================================================================
 rem STRUDELFORCE Windows MSVC Build Script (Consolidated Monolithic Architecture)
 rem
@@ -35,8 +35,8 @@ if errorlevel 1 (
 
 rem Zwischenprodukte (.obj) in tmp\obj, nicht im Projekt-Root.
 if not exist tmp\obj mkdir tmp\obj
-set CFLAGS=/nologo /W3 /O2 /Isrc /D_CRT_SECURE_NO_WARNINGS /Fotmp\obj\
-set CORE_SRCS=src\game_logic.c src\level_engine.c src\soundengine_core.c src\engine_core.c
+set CFLAGS=/nologo /W3 /O2 /Isrc /DENABLE_SID /D_CRT_SECURE_NO_WARNINGS /Fotmp\obj\
+set CORE_SRCS=src\game_logic.c src\level_engine.c src\soundengine_core.c src\engine_core.c src\sid_player.c
 set LIBS=user32.lib gdi32.lib winmm.lib
 
 echo.

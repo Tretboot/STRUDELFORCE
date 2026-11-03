@@ -8,8 +8,7 @@ Kuratierter, sparsamer Amiga & PC Soundtrack (v0.3.1):
   3. Cybersty (Action Synth)
   4. Mad TV: Ongame 6 (Amiga-Klassiker)
   5. Software Manager: Titel (22 Subsongs - fuer Kampagne Level 5, Credits & Bonus)
-  6. Airwolf 2 (Chiptune MOD)
-  7. Ocean Loader (Legendary Loading / Demoscene MOD)
+   7. Ocean Loader (Legendary Loading / Demoscene MOD)
   8. 3 Amiga Cracktro Mini-MODs: Intro 45, Intro 31, Intro 75
 
 Total Audio-Budget: ~395 KB -> 100% Amiga Floppy- & PC-Paritaet!
@@ -28,17 +27,14 @@ def get_root():
 ROOT = get_root()
 
 TRACKS = [
-    ("TFMX_T3W1",         "tfmx", "TFMX Professional/Turrican 3/Turrican 3 - World 1 - Factory.tfx"),
-    ("SAM_T3W1",          "sam",  "TFMX Professional/Turrican 3/Turrican 3 - World 1 - Factory.sam"),
+    ("SID_T1",            "sid",  "SID/Turrican_1.sid"),
     ("TFMX_BIFI",         "tfmx", "TFMX Professional/BiFi Adventure/Bifi Adventure.tfx"),
     ("SAM_BIFI",          "sam",  "TFMX Professional/BiFi Adventure/Bifi Adventure.sam"),
-    ("TFMX_CYBER",        "tfmx", "TFMX Professional/Cybersty/Cybersty.tfx"),
-    ("SAM_CYBER",         "sam",  "TFMX Professional/Cybersty/Cybersty.sam"),
+    ("SID_T2",            "sid",  "SID/Turrican_2.sid"),
     ("TFMX_MADTV",        "tfmx", "TFMX Professional/Mad TV/Mad TV - Ongame 6.tfx"),
     ("SAM_MADTV",         "sam",  "TFMX Professional/Mad TV/Mad TV - Ongame 6.sam"),
-    ("TFMX_SOFTMAN",      "tfmx", "TFMX Professional/Software Manager/Software Manager - Titel.tfx"),
-    ("SAM_SOFTMAN",       "sam",  "TFMX Professional/Software Manager/Software Manager - Titel.sam"),
-    ("MOD_AIRWOLF2",      "mod",  "MOD/Airwolf 2.mod"),
+    ("TFMX_SOFTMAN",      "tfmx", "TFMX Professional/Software Manager/Software Manager - Msx.tfx"),
+    ("SAM_SOFTMAN",       "sam",  "TFMX Professional/Software Manager/Software Manager - Msx.sam"),
     ("MOD_OCEAN_LOADER",  "mod",  "MOD/Ocean Loader.mod"),
     ("MOD_INTRO45",       "mod",  "MOD/Intro Number 45.mod"),
     ("MOD_INTRO31",       "mod",  "MOD/Intro Number 31.mod"),
@@ -46,17 +42,14 @@ TRACKS = [
 ]
 
 NAMES = {
-    "TFMX_T3W1":         "Turrican 3 - World 1 Factory (TFMX)",
-    "SAM_T3W1":          "Turrican 3 - World 1 Factory (Samples .sam)",
+    "SID_T1":            "Turrican (C64 SID, Chris Huelsbeck)",
     "TFMX_BIFI":         "BiFi Adventure (TFMX)",
     "SAM_BIFI":          "BiFi Adventure (Samples .sam)",
-    "TFMX_CYBER":        "Cybersty (TFMX)",
-    "SAM_CYBER":         "Cybersty (Samples .sam)",
+    "SID_T2":            "Turrican 2 - The Final Fight (C64 SID)",
     "TFMX_MADTV":        "Mad TV - Ongame 6 (TFMX)",
     "SAM_MADTV":         "Mad TV - Ongame 6 (Samples .sam)",
-    "TFMX_SOFTMAN":      "Software Manager - Titel (TFMX)",
-    "SAM_SOFTMAN":       "Software Manager - Titel (Samples .sam)",
-    "MOD_AIRWOLF2":      "Airwolf 2 (Chiptune MOD)",
+    "TFMX_SOFTMAN":      "Software Manager - Msx (TFMX)",
+    "SAM_SOFTMAN":       "Software Manager - Msx (Samples .sam)",
     "MOD_OCEAN_LOADER":  "Ocean Loader (Demoscene MOD)",
     "MOD_INTRO45":       "Intro Number 45 (Cracktro MOD)",
     "MOD_INTRO31":       "Intro Number 31 (Cracktro MOD)",
@@ -71,7 +64,7 @@ def main():
     lines.append(" * NICHT HANDEDITIEREN. Tracks aendern -> Generator laufen lassen.")
     lines.append(" *")
     lines.append(" * In-EXE-Musik: Chris Huelsbeck TFMX Master-Soundtracks mit Multi-Subsongs")
-    lines.append(" * (Turrican 3, BiFi Adventure, Cybersty, Mad TV, Software Manager) + Cracktro MODs.")
+    lines.append(" * (BiFi Adventure, Mad TV, Software Manager) + C64-SIDs (Turrican 1/2) + Cracktro MODs.")
     lines.append(" * static const -> kein Heap, Amiga-INCBIN-kompatibel, null Disk-Zugriffe.")
     lines.append(" * ========================================================================= */")
     lines.append("#ifndef EMBEDDED_MUSIC_H")
