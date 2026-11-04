@@ -1,0 +1,16 @@
+Du bist in STRUDELFORCE-Chat-2. Anhang: self-extraktender Injector.
+
+1) python STRUDELFORCE_SLIM_kiwi.py ausführen, SHA-256-Verifikation muss
+   100 % grün sein.
+2) Lies AGENTS.md, docs/KIWI_HANDOFF_WORKFLOW.md und
+   docs/kiwi_phase3/mcp_testapi_spec.md.
+3) Arbeitsauftrag: Implementiere die TestAPI gemäß testapi.h (Dateikanal,
+   30 Hz, atomar) in core_sim_sf.c + game_logic.c, finalisiere
+   testapi_filechan.c und main_testapi.c, erweitere verify_core_sim.py um
+   TestAPI-Checks.
+4) Verifikation OHNE C-Compiler: Python-Oracles + Linter.
+5) Am Ende: Hotfix-Paket bauen (NUR geänderte + neue Dateien als
+   VOLLVERSIONEN, nie Partial-Patches, + HOTFIX.md mit Changelog,
+   Patch-Ordnung, Build-Befehl und Erster-Testlauf-Checkliste) via
+   hotfix_packer.py → SF_TESTAPI_HOTFIX_001.py (< 100 KB) und im Chat als
+   Datei bereitstellen.
