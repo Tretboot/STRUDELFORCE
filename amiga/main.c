@@ -1,7 +1,7 @@
 /*
  * main.c - STRUDELFORCE Amiga-Port, Bare-Metal-Entry (OCS, 320x256, 5 Bitplanes)
  * ---------------------------------------------------------------------------
- * 100% Amiga-500 Parity mit dem PC-Frontend (v0.3.1):
+ * 100% Amiga-500 Parity mit dem PC-Frontend (v0.3.2):
  *   1. State Machine: Cracktro-Intro -> Menue -> Loading -> Spiel
  *   2. Cracktro-Intro: 3D-Wireframe-Vektor-Wuerfel, schwebende Copper-Baender,
  *      Sinus-Scroller ("PRESS FIRE TO START").
@@ -131,12 +131,12 @@ static int p61_init(const void* m) {
     register volatile const void* _a2 __asm__("a2") = 0;
     register volatile const void* _a3 __asm__("a3") = player_bin;
     register volatile const void* _a6 __asm__("a6") = (void*)0xdff000;
-    register int _d0 __asm__("d0");
+    register int _d0 __asm__("d0") = 0;   /* D0 = Startposition: MUSS 0 sein (war undefiniert -> stumm) */
     __asm__ volatile (
         "movem.l %%d1-%%d7/%%a0-%%a6,-(%%sp)\n"
         "jsr 0(%%a3)\n"
         "movem.l (%%sp)+,%%d1-%%d7/%%a0-%%a6"
-    : "=r" (_d0), "+rf"(_a0), "+rf"(_a1), "+rf"(_a2), "+rf"(_a3), "+rf"(_a6)
+    : "+r" (_d0), "+rf"(_a0), "+rf"(_a1), "+rf"(_a2), "+rf"(_a3), "+rf"(_a6)
     :
     : "cc", "memory");
     return _d0;
@@ -164,6 +164,43 @@ static void p61_end(void) {
     : "+rf"(_a3), "+rf"(_a6)
     :
     : "cc", "memory");
+}
+
+/* ---- Frame-Zeitbasis (CIA-B TOD = HSYNC-Zaehler, PAL 312.5 Zeilen/Frame) -----
+ * Wenn ein Frame laenger als ein VBlank rechnet, wartet sys_waitvbl() auf den
+ * naechsten -> Spiel, Credits UND Musik liefen zu langsam. s_dt = verstrichene
+ * 50-Hz-Frames; Logik/Scroll/Musik laufen s_dt-mal (Cap 4), gerendert wird einmal. */
+#define CIAB_TODLO ((volatile uint8_t *)0xBFD800)
+#define CIAB_TODMD ((volatile uint8_t *)0xBFD900)
+#define CIAB_TODHI ((volatile uint8_t *)0xBFDA00)
+#define CIAB_CRB   ((volatile uint8_t *)0xBFDF00)
+static int      s_dt = 1;
+static uint32_t s_tod_last = 0, s_tod_acc = 0;
+
+static uint32_t tod_read(void)
+{
+    uint32_t hi = *CIAB_TODHI;          /* Lesen von HI latcht */
+    uint32_t md = *CIAB_TODMD;
+    uint32_t lo = *CIAB_TODLO;          /* Lesen von LO gibt frei */
+    return (hi << 16) | (md << 8) | lo;
+}
+static void tod_start(void)
+{
+    *CIAB_CRB &= (uint8_t)~0x80;        /* Zeit schreiben, nicht Alarm */
+    *CIAB_TODHI = 0; *CIAB_TODMD = 0; *CIAB_TODLO = 0;   /* LO-Schreiben startet */
+    s_tod_last = 0; s_tod_acc = 0;
+}
+static int tod_frames_elapsed(void)
+{
+    uint32_t now = tod_read(), d = (now - s_tod_last) & 0xFFFFFFu;
+    int n;
+    s_tod_last = now;
+    s_tod_acc += d * 2u;                /* 625 Halbzeilen = 1 Frame */
+    n = (int)(s_tod_acc / 625u);
+    s_tod_acc %= 625u;
+    if (n < 1) n = 1;
+    if (n > 4) n = 4;
+    return n;
 }
 
 /* ---- Pixel- & Grafik-Primitive -------------------------------------------- */
@@ -366,7 +403,7 @@ static int      s_story_paused = 0;
 static int      s_story_tick   = 0;
 static uint32_t s_frame_cnt = 0;
 
-#define LOAD_TICKS_TOTAL 84 /* ~1.7 Sekunden Loading (6 Phasen a 14 Ticks) */
+#define LOAD_TICKS_TOTAL 30 /* ~0.6 s: echte Arbeit (Level/Core-Init) steckt in den Ticks 8/18, kein kuenstliches Warten */
 
 /* ---- Demoscene 3D Vector Cube Vertices & Edges (100% Integer Math) -------- */
 static const int8_t s_cube_v[8][3] = {
@@ -384,7 +421,7 @@ static const uint8_t s_cube_e[12][2] = {
 
 /* Scroller-Text im Cracktro Intro */
 static const char INTRO_SCROLLER[] =
-    "     +++ STRUDELFORCE 0.3.1 +++ 100% AMIGA 500 BARE-METAL EDITION +++ "
+    "     +++ STRUDELFORCE 0.3.2 +++ 100% AMIGA 500 BARE-METAL EDITION +++ "
     "PAULA 4-VOICE DMA MUSIC VIA THEPLAYER 6.1A +++ 16.16 FIXED-POINT CORE BY FRANK MITZKATIS & AI CODING AGENTS +++ "
     "GREETS TO FACTOR 5, RAINBOW ARTS, CHRIS HUELSBECK AND COMMODORE +++ PRESS FIRE TO ENTER MAIN MENU +++     ";
 
@@ -459,7 +496,7 @@ static void render_menu(int sel, uint32_t f)
 {
     int i;
     /* Top Bar (ohne dunklen Kasten) */
-    draw_text(8, 4, "[>] STRUDELFORCE 0.3.1 - AMIGA 500 PAL", C_HUD_G);
+    draw_text(8, 4, "[>] STRUDELFORCE 0.3.2 - AMIGA 500 PAL", C_HUD_G);
 
     /* Turrican-2 Style 2-Ton Titel (Schlagschatten + Front) */
     draw_text2x(66, 26, "STRUDELFORCE", C_DARK_RED, C_DARK_RED);
@@ -545,7 +582,7 @@ typedef struct {
 static const AmiCreditLine AMI_CREDITS[] = {
     {"",           "STRUDELFORCE",                    C_GOLD,   C_HUD_R,  1},
     {"",           "AMIGA 500 BARE-METAL EDITION",    C_CYAN,   C_CYAN,   0},
-    {"",           "VERSION 0.3.1 (50HZ PAL)",        C_GOLD,   C_GOLD,   0},
+    {"",           "VERSION 0.3.2 (50HZ PAL)",        C_GOLD,   C_GOLD,   0},
     {"",           "",                                0,        0,        0},
     {"[PROJEKT]",  "FRANK MITZKATIS",                 C_GOLD,   C_WHITE,  0},
     {"[KONZEPT]",  "TURRICAN II BENCHMARK TRIBUTE",   C_CYAN,   C_PL_L,   0},
@@ -614,7 +651,7 @@ static void render_credits(uint32_t f, uint16_t in)
         s_credit_scroll_y -= 5;
         if (s_credit_scroll_y < 0) s_credit_scroll_y = 0;
     } else if (!s_credit_paused) {
-        s_credit_scroll_y += 2; /* Fluessiger, zuegiger 50Hz-Scroll */
+        s_credit_scroll_y += 2 * s_dt; /* zeitbasiert: bleibt bei langsamen Frames 50-Hz-Tempo */
     }
 
     if (s_credit_scroll_y > total_scroll) s_credit_scroll_y = total_scroll;
@@ -639,7 +676,7 @@ static void render_credits(uint32_t f, uint16_t in)
     }
 
     /* 4. Top & Bottom Info (ohne Kasten) */
-    draw_text(8, 4, "[>] STRUDELFORCE 0.3.1 CREDITS", C_GOLD);
+    draw_text(8, 4, "[>] STRUDELFORCE 0.3.2 CREDITS", C_GOLD);
     draw_text(220, 4, s_credit_paused ? "[PAUSIERT]" : "[AMIGA 500]", C_CYAN);
 
     draw_text(16, 242, "FEUER/ESC: MENUE  SPACE: PAUSE  PFEILE: TEMPO", C_GR_L);
@@ -674,7 +711,7 @@ static void render_loading(int ticks)
     draw_line(18, 52, 18, 172, C_HUD_G);
     draw_line(302, 52, 302, 172, C_HUD_G);
 
-    draw_text(24, 56, "[ AmigaShell - StrudelOS v0.3.1 ]", C_HUD_G);
+    draw_text(24, 56, "[ AmigaShell - StrudelOS v0.3.2 ]", C_HUD_G);
     draw_line(18, 66, 302, 66, C_HUD_G);
 
     /* Verbose Shell Logs (zeilenweiser Aufbau mit echtem Feedback, <= 33 Zeichen) */
@@ -812,7 +849,7 @@ static void render_story(uint32_t f, uint16_t in)
         s_story_scroll -= 4;
         if (s_story_scroll < 0) s_story_scroll = 0;
     } else if (!s_story_paused) {
-        s_story_scroll += 2; /* 50Hz flüssig und zügig wie die Credits! */
+        s_story_scroll += 2 * s_dt; /* 50Hz flüssig und zügig wie die Credits! */
     }
 
     int y_horiz = 48;
@@ -1138,6 +1175,7 @@ int main(void)
         s_p61_active = 1;
     }
 
+    tod_start();
     while (s_running) {
         uint16_t in = read_input();
         uint16_t trig = in & ~prev_input;     /* Flankenerkennung fuer Menue   */
@@ -1216,12 +1254,12 @@ int main(void)
         case AMI_STATE_LOADING:
             s_load_tick++;
             /* Echte Subsystem-Aktionen waehrend der Ladephasen ausfuehren */
-            if (s_load_tick == 35) {
+            if (s_load_tick == 8) {
                 if (s_mode == MODE_CAMPAIGN) {
                     g_state.campaign_level = 1;
                     level_load_campaign(&g_state);
                 }
-            } else if (s_load_tick == 65) {
+            } else if (s_load_tick == 18) {
                 core_init(&g_state, 0x5EEDCAFEu);
                 g_state.mode = s_mode;
                 if (s_mode == MODE_CAMPAIGN) {
@@ -1273,7 +1311,7 @@ int main(void)
                 s_keys[0x45] = 0;
                 break;
             }
-            core_tick(&g_state, in);
+            { int k; for (k = 0; k < s_dt; k++) core_tick(&g_state, in); }
 
             px = (int)(g_state.px >> (16 - PX_PER_UNIT_SHIFT));
             cam_x = px - SCR_W / 2;
@@ -1292,11 +1330,12 @@ int main(void)
 
         /* 50Hz PAL VBlank Synchronisation & Paula DMA Music Tick */
         sys_waitvbl();
-        if (s_p61_active) p61_music();
+        s_dt = tod_frames_elapsed();
+        if (s_p61_active) { int k; for (k = 0; k < s_dt; k++) p61_music(); }
 
         front = draw_idx;
         set_front(front);
-        s_frame_cnt++;
+        s_frame_cnt += (uint32_t)s_dt;
     }
 
     /* Paula DMA & Audio beenden */

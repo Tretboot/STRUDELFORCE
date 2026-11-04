@@ -4,11 +4,11 @@ floppy0=F:\AgentHome\STRUDELFORCE_Master\strudelforce.adf
 
 # Authentische Amiga 500 Hardware-Laufwerksgeraeusche & 100% PAL-Speed
 floppy_speed=100
-floppy_volume=100
+floppy_volume=0
 floppysound=100
 floppy0sound=1
-floppy0soundvolume_disk=100
-floppy0soundvolume_empty=40
+floppy0soundvolume_disk=40
+floppy0soundvolume_empty=70
 floppy1sound=0
 floppy2sound=0
 floppy3sound=0
@@ -30,15 +30,16 @@ gfx_windowed_amiga=true
 gfx_width_windowed=720
 gfx_height_windowed=576
 
+# ACHTUNG: sound_volume_* und floppy*volume* sind DAEMPFUNG in Prozent (0 = volle Lautstaerke, 100 = STUMM)!
 # Audio: Echte Paula-Stereo-Emulation mit Hardware-Filter
-sound_output=normal
+sound_output=exact
 sound_channels=stereo
 sound_frequency=44100
 sound_stereo_separation=7
 sound_filter=emulated
 sound_filter_type=standard
-sound_volume_paula=100
-sound_volume_master=100
+sound_volume_paula=0
+sound_volume_master=0
 
 # Input: Tastatur & Maus
 win32.start_not_captured=yes

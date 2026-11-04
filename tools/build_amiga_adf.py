@@ -45,15 +45,10 @@ STARTUP = (
 AMIGA_EXE = os.path.join(ROOT, "amiga", "out", "a.exe")   # make -C amiga
 
 def run_stage_music() -> bool:
-    """Musik ist optional (lizenzierte TFMX-Dateien liegen nur lokal; CI hat sie nicht)."""
-    if not os.path.isdir(os.path.join(ROOT, "TFMX Professional")):
-        print("[ADF] Keine TFMX-Bibliothek -> Disk ohne Musik")
-        shutil.rmtree(os.path.join(DIST, "music"), ignore_errors=True)
-        return True
-    stage_script = os.path.join(ROOT, "tools", "audio", "stage_amiga_music.py")
-    if not os.path.isfile(stage_script):
-        stage_script = os.path.join(ROOT, "tools", "stage_amiga_music.py")
-    return subprocess.run([sys.executable, stage_script], cwd=ROOT).returncode == 0
+    """amiga/main.c spielt ThePlayer-6.1a (testmod.p61, im EXE eingebettet). Die TFMX-Dateien
+    auf der Disk wurden nie geladen -> nicht mehr auf die Floppy (spart Platz + Build-Zeit)."""
+    shutil.rmtree(os.path.join(DIST, "music"), ignore_errors=True)
+    return True
 
 def ensure_amiga_exe() -> bool:
     """Das echte Spiel muss gebaut sein - KEIN Hunk-Stub mehr (der fuehrte zu 'nur Workbench')."""
@@ -67,7 +62,7 @@ def ensure_amiga_exe() -> bool:
     return True
 def build_adf() -> int:
     print("=" * 60)
-    print("STRUDELFORCE v0.3.1 - Amiga ADF Disk Pack")
+    print("STRUDELFORCE v0.3.2 - Amiga ADF Disk Pack")
     print("=" * 60)
 
     # 1. Staging
@@ -100,7 +95,7 @@ def build_adf() -> int:
     # 4. Versioniertes ADF in amiga/builds/ ablegen
     builds_dir = os.path.join(ROOT, "amiga", "builds")
     os.makedirs(builds_dir, exist_ok=True)
-    versioned_adf = os.path.join(builds_dir, "strudelforce_v0.3.1.adf")
+    versioned_adf = os.path.join(builds_dir, "strudelforce_v0.3.2.adf")
     shutil.copy2(ADF_PATH, versioned_adf)
     print(f"[ADF] Versioniertes Image gesichert: {versioned_adf}")
 
