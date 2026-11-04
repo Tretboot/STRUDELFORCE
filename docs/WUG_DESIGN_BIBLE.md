@@ -45,3 +45,12 @@ Regel "wenn man nichts macht": Wird der Wug in `WUG_CHARGE` getroffen (Treffer-T
   Golden-Vector-Tabelle aus Python-Oracle + 500-Frame-Checksumme byte-identisch PC-C vs Amiga-Asm.
   Erster Schritt: asm/fixmul.s.
 - Frame-Decoupling: Gegner/Kollisionslogik @25 Hz (jedes 2. Frame), Spieler-Steuerung + Display @50 Hz.
+
+---
+
+## Uebernahme 2026-10-30 (23:13)
+
+Modell-Uebernahme: **Claude Sonnet 5.5 (Low)** uebernimmt die Sitzung. Auftrag: Wug als Sprite UND 2D-Vektor (Charge-Umriss-Nachzeichnen wie Rundum-Laser, blaue Augen, Geist-Aufstieg beim Stomp, Referenz-Zeichnung in ref/), Amiga-Port (ASM-Hotspots, Credits zu langsam, Sound defekt), universelle Audio-Engine TFMX/MOD/Strudel/SID (SID zuerst; ref/Turrican_1.sid, ref/Turrican_2.sid).
+
+- Wug-Vektor (gui_main.c): draw_wug_vec_outline/eye/ghost; CHARGE zeichnet Umriss nach + blaue Augen, DYING spawnt aufsteigenden Geist. Ungebaut/ungetestet (kein gcc im PATH; build_msvc.bat steht aus).
+
