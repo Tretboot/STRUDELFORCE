@@ -45,15 +45,12 @@ w("src/sf_mixer.h", r"""
 
 
 w("src/sid_header.h", r"""
-/* sid_header.h - PSID/RSID header parser (playback: see docs/ROADMAP_AUDIO.md) */
-#ifndef SID_HEADER_H
-#define SID_HEADER_H
-#include <stdint.h>
-typedef struct {
-    uint8_t rsid; uint16_t version, data_offset, load_addr, init_addr, play_addr, songs, start_song, flags;
-    uint32_t speed; char name[33], author[33], released[33];
-} SidHeader;
-int sid_header_parse(SidHeader *h, const uint8_t *buf, uint32_t size);
+/* sid_player.h - SID player interface */
+#ifndef SID_PLAYER_H
+#define SID_PLAYER_H
+#include "strudelforce.h"
+void sid_player_init();
+int sid_player_play(const char* sid_file, int voice, int song_num);
 #endif
 """)
 

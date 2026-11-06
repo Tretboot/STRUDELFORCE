@@ -67,10 +67,14 @@ Vogel auf zwei Beinen (`ref/wug-test.png`): watschelt → bleibt stehen → rot 
 - [ ] Alt-Releasezips in `archive/handoffs/` (lokal, ~45 MB) nach Sichtung löschen; `archive/KiwiReste/` ebenso.
 - [ ] Alte Hinweise in `captains_log.md` auf entfernte Dateien (`pack_releases.py`, `kiwi_injector.py`) sind historisch — nicht ändern.
 
-## 7. P0 (aus Vorgänger) — Level-Design Overhaul
-- [ ] Aktuelles Level-Gerüst ist unbrauchbar (Plattformen existieren im Kern, aber wenig Vertikalität/Durchgänge). Von Grund auf: echte Kollision, Plattformen, Vertikalität; handgebaute Hommage-Levels (Turrican, Giana Sisters, Mario) + deterministischer Roguelike-Modus. Level-Engine v2 (197 Chunks, 37 Levels: `levels/levels_v2.json`, `levelkit/lv2.py`) liegt vor und muss an Kern + Amiga-Renderer angebunden werden (Amiga zeichnet derzeit nur die ~10 `platforms[]` des Kerns).
-- [ ] Balancing erst nach dem Level-Fundament (Grunt 1 Treffer, Tank 15 HP bleibt Baseline).
-- [ ] Turrican-2-Visual-Upgrade (Renderer, PC): Plattformen mit Kollision zeigen, Schächte/Portale, HUD-Runde 2, Level-Vignetten (Copper-Farbtemperatur).
+## 7. P0 — Level-Design & Turrican-2-Kompatibilität
+- [ ] **Turrican-2-Levelformat-Importer & Kompatibilität:**
+  - Spezifikation: T2 Amiga-Karten basieren auf 32x32 Pixel Metatiles (16 Farben), Level 1-1 misst 163x51 Blöcke in vertikalen Byte-Strips.
+  - Werkzeug `tools/import_turrican2_level.py`: Liest T2-Karten (.MAP / CDTV / ADF via `amiga-re-kit` Dekomprimierung) und konvertiert sie in Strudelforce-Chunks (16x12 Chunks in `levels_v2.json`).
+  - Entity- & Tile-Mapping: T2-Solids, Spikes, Zerstörbare Geheimblöcke -> Strudelforce `#`, `^`, `B`, `M`; Powerups -> Kristalle/Waffenupgrades.
+  - Validierung über `levelkit/lv2.py`: Bot-Playability-Check und Reachability-Analyse auf importierten T2-Karten.
+- [ ] **Level-Engine v2 an Amiga-Renderer anbinden:** Amiga-Port zeichnet bisher nur Basis-Plattformen des Kerns; Volle Chunk-Darstellung und Vertikalität in `amiga/main.c` nachziehen.
+- [ ] **Turrican-2-Visual-Upgrade (Renderer, PC & Amiga):** Schächte/Portale, Copper-Farbtemperatur-Vignetten, Plattform-Schatten.
 
 ## 8. P1 — Voxel-Evolution (Konzept)
 - [ ] Spieler wächst modular aus Bauteilen (Beine → Sprung, Arme → Angriffe, Waffen-Module). Statische Strukturen, 16.16, Pickup-System-Anbindung, Amiga = Pixel-Cluster (Gesetz 2).

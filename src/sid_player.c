@@ -315,7 +315,7 @@ uint32_t sid_player_render(SidPlayer *p, int16_t *out, uint32_t frames)
         p->tick_frac--;
         for (k = 0; k < 3; k++) {
             v[k] = voice_sample(p, k);
-            if (k == 2 && (mv & 0x80) && !(fr & 4)) continue;   /* Voice 3 aus */
+ 
             if (fr & (1 << k)) fin += v[k]; else dry += v[k];
         }
         if (mv & 0x70) {
