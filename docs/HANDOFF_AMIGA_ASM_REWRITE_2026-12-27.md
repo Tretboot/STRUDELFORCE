@@ -1,5 +1,8 @@
 # Handoff: Amiga Assembler-Rewrite — 2026-12-27
 
+> **Fortsetzung am Abend:** `docs/HANDOFF_AMIGA_F2_BOOTSTORM_2026-12-27.md` — Capture-Evidenz,
+> Marker-System, Copper-/Boot-Fixes im Working-Tree, Bisect-Plan B1-B5, Toolchain-Cheatsheet.
+
 ## Kontext
 
 Die Emulator-Capture-Tests (2026-12-27) haben drei kritische Bugs aufgedeckt:
