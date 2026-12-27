@@ -949,3 +949,33 @@ ef/different style of wugs.png implementiert:
 ### Commit-Scope
 - `tools/generators/gen_embedded_music.py`, `src/embedded_music.h`, `src/gui_main.c`, `src/test_suite.c`, `captains_log.md`.
 - `MOD/*.mod` bleibt local-only (.gitignore); die Embedded-Arrays in `embedded_music.h` tragen die Audiodaten ins Repo (gleiches Muster wie Ocean Loader / Intro-MODs / SID-Tracks).
+
+## 2026-12-27 (21:20) – Cline: Turrican-SID-Tracks entfernt (GUI-Playback silent) + User-Feedback/Amiga-Wünsche dokumentiert
+
+**Auftrag (User):** „Die beiden Turrican-SID-Teile spielen so gar nicht, die müsste man rausnehmen" — Musik-Integration sonst gut, PC-Scroll/Alles OK. User-Tests: WinUAE (OK bis Spiel/Intro-Start), RetroArch/PUAE 5.3.0 (keine Audio-Geräusche mehr, kommt ins Spiel, Screen = weißer Noise = F2). Strudel-Part weiterhin kaputt (nur zur Kenntnis). Amiga-Wunsch: Magnetic Fields 2 + Oldfield C64 auch dort rein (Lade-/Menü-Intro-/Level-Song) + Parität aller Versionen.
+
+### Umsetzung
+- `tools/generators/gen_embedded_music.py`: SID_T1/SID_T2 aus TRACKS+NAMES entfernt; `src/embedded_music.h` neu generiert: **12 Tracks, 338.126 B** (vorher 14 Tracks/384.183 B; die SIDArrays 21.674+24.383 B sind raus).
+- `src/gui_main.c` (Tabelle 11→9 Einträge, alle Index-Referenzen nachgezogen):
+  - `EMBEDDED_TRACKS[]`: 2 SID-Zeilen entfernt, Indizes neu nummeriert (0=BiFi … 8=Oldfield C64).
+  - `TRACK_IDX_*`-Defines: OCEAN_LOADER 5→3, INTRO45 6→4, INTRO31 7→5, INTRO75 8→6, MADTV 3→1 (Aliase BLUE_MONDAY/WC_OFFICE/FAIRLIGHT/SKIDROW/PARADOX folgen automatisch).
+  - `music_play_campaign_level()`: camp_map {0,1,2,3,4}→{7,0,8,1,2} — L1=Magnetic Fields 2, L2=BiFi, L3=Oldfield C64, L4=Mad TV, L5=Software Manager (die zwei SID-Slots L1/L3 durch die neuen User-Tracks ersetzt).
+  - `s_credit_playlist[]`: remapped (SOFTMAN 4→2, OCEAN 5→3, MADTV 3→1, BIFI 1→0, INTRO45 6→4); Phase 6/7 = Magnetic Fields 2 / Oldfield C64 statt der zwei SID-Tracks.
+  - GUI-Selftest-Block „5. Embedded Soundtracks": SID-Check → MOD-Check (Längen Magnetic Fields 2 + Oldfield C64 + Ocean Loader).
+  - `initial_cracktro`-Kommentar: Track 0 = jetzt BiFi Adventure (Hauptmenü-Theme).
+- `sid_player.c`/`ENABLE_SID`/`is_mod==2`-Zweig bleiben im Build (Infrastruktur; Standalone-Render war verifiziert — die GUI-Wiring war die Baustelle; Reparatur bleibt optional offen).
+
+### Verifikation (MSVC BuildTools /O2)
+- `build_msvc.bat`: **3/3 EXE** (keine neuen Warnings).
+- `test_suite.exe`: **52 PASS / 0 FAIL** (Peaks unverändert: Magnetic Fields 2 = 6144, Oldfield C64 = 5280).
+- `strudelforce.exe --dump 20`: **rc=0** (GUI-Smoke, kein Crash).
+- `verify_core_sim.py`: **grün** (determinism_check=OK, score 43300 unverändert).
+
+### Dokumentiert (für den nächsten Pass)
+- `docs/HANDOFF_AMIGA_ASM_REWRITE_2026-12-27.md`: Update-Sektion „User-Test + Musik-Wünsche" (WinUAE/RetroArch-Evidenz; F2 bleibt der offene KRITISCH-Bug; Amiga-Musik-Wunschliste Lade-/Menü-/Level-Song + Paritätsziel; Technik-Optionen: P61A-Konverter vs. C89-mod_player-Port).
+- `TODO.md`: neuer offener Punkt „Amiga-Musik-Parität (User-Wunsch 2026-12-27)".
+
+### Commit-Scope
+- Code: `tools/generators/gen_embedded_music.py`, `src/embedded_music.h`, `src/gui_main.c`, `captains_log.md`.
+- Docs: `TODO.md` + Handoff-Bundle (`docs/HANDOFF_AMIGA_ASM_REWRITE`, `docs/AMIGA_ASM_REWRITE_PLAN`, `docs/EMU_CAPTURE_FINDINGS`, `docs/HANDOFF_AMIGA_GFX_MUSIC_EMU` — waren untracked).
+- `SID/`-Ordner bleibt local-only (.gitignore); nur die Embedded-Arrays sind entfernt.

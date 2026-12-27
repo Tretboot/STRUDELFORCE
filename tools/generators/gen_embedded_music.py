@@ -13,7 +13,8 @@ Kuratierter, sparsamer Amiga & PC Soundtrack (v0.3.1):
   9. Magnetic Fields 2 - Mix (Jean-Michel Jarre, Scope/Basil Fawlty 1990)
  10. Oldfield Goes C64 (Mike-Oldfield-Tribute, Corwin//Trideja)
 
-Total Audio-Budget: ~375 KB -> 100% Amiga Floppy- & PC-Paritaet!
+Total Audio-Budget: ~330 KB (SID-Tracks 2026-12-27 entfernt: GUI-Playback lieferte keinen Ton)
+-> Amiga Floppy- & PC-Paritaet!
 """
 import os
 import sys
@@ -29,10 +30,8 @@ def get_root():
 ROOT = get_root()
 
 TRACKS = [
-    ("SID_T1",            "sid",  "SID/Turrican_1.sid"),
     ("TFMX_BIFI",         "tfmx", "TFMX Professional/BiFi Adventure/Bifi Adventure.tfx"),
     ("SAM_BIFI",          "sam",  "TFMX Professional/BiFi Adventure/Bifi Adventure.sam"),
-    ("SID_T2",            "sid",  "SID/Turrican_2.sid"),
     ("TFMX_MADTV",        "tfmx", "TFMX Professional/Mad TV/Mad TV - Ongame 6.tfx"),
     ("SAM_MADTV",         "sam",  "TFMX Professional/Mad TV/Mad TV - Ongame 6.sam"),
     ("TFMX_SOFTMAN",      "tfmx", "TFMX Professional/Software Manager/Software Manager - Msx.tfx"),
@@ -46,10 +45,8 @@ TRACKS = [
 ]
 
 NAMES = {
-    "SID_T1":            "Turrican (C64 SID, Chris Huelsbeck)",
     "TFMX_BIFI":         "BiFi Adventure (TFMX)",
     "SAM_BIFI":          "BiFi Adventure (Samples .sam)",
-    "SID_T2":            "Turrican 2 - The Final Fight (C64 SID)",
     "TFMX_MADTV":        "Mad TV - Ongame 6 (TFMX)",
     "SAM_MADTV":         "Mad TV - Ongame 6 (Samples .sam)",
     "TFMX_SOFTMAN":      "Software Manager - Msx (TFMX)",

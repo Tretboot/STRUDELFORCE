@@ -1216,25 +1216,24 @@ static void apply_demoscene_postprocess(void) {
     }
 }
 
-/* v0.3.1 Kuratierter, sparsamer Soundtrack: 100% Amiga & PC Paritaet */
+/* v0.3.2 Kuratierter Soundtrack: SID-Tracks 2026-12-27 entfernt (GUI-Playback
+ * lieferte keinen Ton - User-Test); + Magnetic Fields 2 & Oldfield Goes C64. */
 static const EmbeddedTrack EMBEDDED_TRACKS[] = {
-    { EMB_SID_T1_NAME,            EMB_SID_T1,            sizeof(EMB_SID_T1),            NULL,                 0,                            2 }, /* 0: Turrican 1 (C64 SID) */
-    { EMB_TFMX_BIFI_NAME,         EMB_TFMX_BIFI,         sizeof(EMB_TFMX_BIFI),         EMB_SAM_BIFI,         sizeof(EMB_SAM_BIFI),         0 }, /* 1: BiFi Adventure (Chris Huelsbeck) */
-    { EMB_SID_T2_NAME,            EMB_SID_T2,            sizeof(EMB_SID_T2),            NULL,                 0,                            2 }, /* 2: Turrican 2 (C64 SID) */
-    { EMB_TFMX_MADTV_NAME,        EMB_TFMX_MADTV,        sizeof(EMB_TFMX_MADTV),        EMB_SAM_MADTV,        sizeof(EMB_SAM_MADTV),        0 }, /* 3: Mad TV: Ongame 6 (Amiga Classic) */
-    { EMB_TFMX_SOFTMAN_NAME,      EMB_TFMX_SOFTMAN,      sizeof(EMB_TFMX_SOFTMAN),      EMB_SAM_SOFTMAN,      sizeof(EMB_SAM_SOFTMAN),      0 }, /* 4: Software Manager Msx (Chris Huelsbeck) */
-        { EMB_MOD_OCEAN_LOADER_NAME,  EMB_MOD_OCEAN_LOADER,  sizeof(EMB_MOD_OCEAN_LOADER),  NULL,                 0,                            1 }, /* 6: Ocean Loader (Demoscene MOD) */
-    { EMB_MOD_INTRO45_NAME,       EMB_MOD_INTRO45,       sizeof(EMB_MOD_INTRO45),       NULL,                 0,                            1 }, /* 7: Intro 45 Cracktro (MOD) */
-    { EMB_MOD_INTRO31_NAME,       EMB_MOD_INTRO31,       sizeof(EMB_MOD_INTRO31),       NULL,                 0,                            1 }, /* 8: Intro 31 Cracktro (MOD) */
-    { EMB_MOD_INTRO75_NAME,       EMB_MOD_INTRO75,       sizeof(EMB_MOD_INTRO75),       NULL,                 0,                            1 }, /* 9: Intro 75 Cracktro (MOD) */
-    { EMB_MOD_MAGFIELDS2_NAME,    EMB_MOD_MAGFIELDS2,    sizeof(EMB_MOD_MAGFIELDS2),    NULL,                 0,                            1 }, /* Magnetic Fields 2 - Mix (Jean-Michel Jarre MOD) */
-    { EMB_MOD_OLDFIELDC64_NAME,   EMB_MOD_OLDFIELDC64,   sizeof(EMB_MOD_OLDFIELDC64),   NULL,                 0,                            1 }, /* Oldfield Goes C64 (Mike Oldfield MOD) */
+    { EMB_TFMX_BIFI_NAME,         EMB_TFMX_BIFI,         sizeof(EMB_TFMX_BIFI),         EMB_SAM_BIFI,         sizeof(EMB_SAM_BIFI),         0 }, /* 0: BiFi Adventure (Chris Huelsbeck) */
+    { EMB_TFMX_MADTV_NAME,        EMB_TFMX_MADTV,        sizeof(EMB_TFMX_MADTV),        EMB_SAM_MADTV,        sizeof(EMB_SAM_MADTV),        0 }, /* 1: Mad TV: Ongame 6 (Amiga Classic) */
+    { EMB_TFMX_SOFTMAN_NAME,      EMB_TFMX_SOFTMAN,      sizeof(EMB_TFMX_SOFTMAN),      EMB_SAM_SOFTMAN,      sizeof(EMB_SAM_SOFTMAN),      0 }, /* 2: Software Manager Msx (Chris Huelsbeck) */
+    { EMB_MOD_OCEAN_LOADER_NAME,  EMB_MOD_OCEAN_LOADER,  sizeof(EMB_MOD_OCEAN_LOADER),  NULL,                 0,                            1 }, /* 3: Ocean Loader (Demoscene MOD) */
+    { EMB_MOD_INTRO45_NAME,       EMB_MOD_INTRO45,       sizeof(EMB_MOD_INTRO45),       NULL,                 0,                            1 }, /* 4: Intro 45 Cracktro (MOD) */
+    { EMB_MOD_INTRO31_NAME,       EMB_MOD_INTRO31,       sizeof(EMB_MOD_INTRO31),       NULL,                 0,                            1 }, /* 5: Intro 31 Cracktro (MOD) */
+    { EMB_MOD_INTRO75_NAME,       EMB_MOD_INTRO75,       sizeof(EMB_MOD_INTRO75),       NULL,                 0,                            1 }, /* 6: Intro 75 Cracktro (MOD) */
+    { EMB_MOD_MAGFIELDS2_NAME,    EMB_MOD_MAGFIELDS2,    sizeof(EMB_MOD_MAGFIELDS2),    NULL,                 0,                            1 }, /* 7: Magnetic Fields 2 - Mix (Jean-Michel Jarre MOD) */
+    { EMB_MOD_OLDFIELDC64_NAME,   EMB_MOD_OLDFIELDC64,   sizeof(EMB_MOD_OLDFIELDC64),   NULL,                 0,                            1 }, /* 8: Oldfield Goes C64 (Mike Oldfield MOD) */
 };
-#define TRACK_IDX_OCEAN_LOADER 5
-#define TRACK_IDX_INTRO45      6
-#define TRACK_IDX_INTRO31      7
-#define TRACK_IDX_INTRO75      8
-#define TRACK_IDX_MADTV        3
+#define TRACK_IDX_OCEAN_LOADER 3
+#define TRACK_IDX_INTRO45      4
+#define TRACK_IDX_INTRO31      5
+#define TRACK_IDX_INTRO75      6
+#define TRACK_IDX_MADTV        1
 
 /* Aliase fuer Abwaertskompatibilitaet mit Studio/Menue */
 #define TRACK_IDX_BLUE_MONDAY  TRACK_IDX_MADTV   /* Airwolf 2 entfernt (Speicher) -> Mad TV */
@@ -1795,8 +1794,9 @@ static int music_load_index(int idx) {
 }
 
 static void music_play_campaign_level(int level) {
-    /* v0.3.1 Kuratierter Amiga-Soundtrack: 0=Turrican 3 W1, 1=BiFi, 2=Cybersty, 3=Mad TV, 4=Software Manager */
-    static const int camp_map[5] = { 0, 1, 2, 3, 4 };
+    /* Kuratierung 2026-12-27 (SID-Tracks entfernt): L1=Magnetic Fields 2,
+     * L2=BiFi, L3=Oldfield C64, L4=Mad TV, L5=Software Manager (Finale) */
+    static const int camp_map[5] = { 7, 0, 8, 1, 2 };
     int idx = (level >= 1 && level <= 5) ? (level - 1) : 0;
     int emb_id = camp_map[idx];
 
@@ -3035,14 +3035,14 @@ typedef struct {
 
 /* v0.3.1 Kuratierte Credits-Playlist (Startet mit Software Manager!) */
 static const CreditSongStep s_credit_playlist[] = {
-    { 4,  0 }, /* Phase 0: Software Manager Titel Subsong 0 (Opening & Overview) */
-    { 5,  0 }, /* Phase 1: Ocean Loader (Demoscene MOD Atmosphaere) */
-    { 4, 21 }, /* Phase 2: Software Manager Titel Subsong 21 (Amiga Heritage Thema) */
-    { 3,  0 }, /* Phase 3: Mad TV Ongame 6 (TFMX) */
-    { 1,  0 }, /* Phase 4: BiFi Adventure (Chris Huelsbeck TFMX) */
-    { 6,  0 }, /* Phase 5: Intro 45 Cracktro (MOD) */
-    { 2,  0 }, /* Phase 6: Turrican 2 (C64 SID, ersetzt Cybersty) */
-    { 0,  0 }  /* Phase 7: Turrican 1 (C64 SID) */
+    { 2,  0 }, /* Phase 0: Software Manager Titel Subsong 0 (Opening & Overview) */
+    { 3,  0 }, /* Phase 1: Ocean Loader (Demoscene MOD Atmosphaere) */
+    { 2, 21 }, /* Phase 2: Software Manager Titel Subsong 21 (Amiga Heritage Thema) */
+    { 1,  0 }, /* Phase 3: Mad TV Ongame 6 (TFMX) */
+    { 0,  0 }, /* Phase 4: BiFi Adventure (Chris Huelsbeck TFMX) */
+    { 4,  0 }, /* Phase 5: Intro 45 Cracktro (MOD) */
+    { 7,  0 }, /* Phase 6: Magnetic Fields 2 (Jarre MOD - ersetzt Turrican 2 SID) */
+    { 8,  0 }  /* Phase 7: Oldfield Goes C64 (MOD - ersetzt Turrican 1 SID) */
 };
 #define CREDIT_PLAYLIST_COUNT (int)(sizeof(s_credit_playlist) / sizeof(s_credit_playlist[0]))
 
@@ -3272,7 +3272,7 @@ static void render_state_credits(void) {
     if (!s_captains_log_triggered && s_credit_scroll_y >= cap_log_scroll_trigger - 80) {
         s_captains_log_triggered = 1;
         /* Wechsel auf Software Manager Subsong 21 (Chris Huelsbeck Amiga Heritage) fuer das Forschungstagebuch */
-        s_credit_music_step = 2; /* s_credit_playlist[2] ist {4, 21} */
+        s_credit_music_step = 2; /* s_credit_playlist[2] ist {2, 21} */
         credit_song_reset_loops();
         music_play_embedded(s_credit_playlist[s_credit_music_step].track_idx,
                             s_credit_playlist[s_credit_music_step].subsong);
@@ -6136,18 +6136,15 @@ static int run_headless_tests(void) {
 
     /* 5. Embedded Soundtracks */
     {
-#ifdef ENABLE_SID
-        if (EMB_SID_T1_LEN > 0 && EMB_SID_T2_LEN > 0 &&
-            sid_player_load(&s_sid, EMB_SID_T1, EMB_SID_T1_LEN) == 0 &&
-            sid_player_start(&s_sid, 0, GAME_AUDIO_RATE) == 0) {
-            pass++; printf("  [PASS] Embedded Turrican 1/2 SID (%u + %u Bytes), T1 startet\n",
-                           EMB_SID_T1_LEN, EMB_SID_T2_LEN);
+        /* 2026-12-27: SID-Tracks entfernt (GUI-Playback silent) -> MOD-Tracks pruefen */
+        if (EMB_MOD_MAGFIELDS2_LEN > 0 && EMB_MOD_OLDFIELDC64_LEN > 0 &&
+            EMB_MOD_OCEAN_LOADER_LEN > 0) {
+            pass++; printf("  [PASS] Embedded MOD-Tracks (Magnetic Fields 2 %u B, Oldfield C64 %u B, Ocean Loader %u B)\n",
+                           (unsigned)EMB_MOD_MAGFIELDS2_LEN, (unsigned)EMB_MOD_OLDFIELDC64_LEN,
+                           (unsigned)EMB_MOD_OCEAN_LOADER_LEN);
         } else {
-            fail++; printf("  [FAIL] Embedded Turrican SID\n");
+            fail++; printf("  [FAIL] Embedded MOD-Tracks\n");
         }
-#else
-        printf("  [SKIP] Embedded SID (deaktiviert)\n");
-#endif
     }
 
     /* 6. Soundgodizer Modus-Toggle */
@@ -6332,7 +6329,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
     /* Allererster Start: Zufaelliges Cracktro-MOD (Fairlight / Skid Row / Paradox) */
     s_last_wave = s_game.wave;
     {
-        int initial_cracktro = 0; /* Sofort Turrican 1 SID (Track 0) anspielen! */
+        int initial_cracktro = 0; /* Hauptmenue-Theme = Track 0 (BiFi Adventure) */
         music_play_embedded(initial_cracktro, 0);
     }
 
