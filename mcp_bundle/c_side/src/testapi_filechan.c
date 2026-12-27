@@ -169,6 +169,11 @@ static void fc_join(const char *dir, const char *name, char *out, size_t n)
 static int fc_write_state(testapi_channel_t *ch, const char *json, size_t len)
 {
     filechan_impl_t *fc = (filechan_impl_t *)ch->impl;
+#ifdef _WIN32
+    wchar_t tmp_w[520], dst_w[520];
+    DWORD error;
+    int attempt;
+#endif
     FILE *f = fopen(fc->state_tmp_path, "wb");
     if (!f) return -1;
     if (len && fwrite(json, 1, len, f) != len) { fclose(f); return -2; }
@@ -176,10 +181,15 @@ static int fc_write_state(testapi_channel_t *ch, const char *json, size_t len)
 
 #ifdef _WIN32
     /* UTF-16-Pfade für Windows (exakte Vorgabe aus dem Plan): */
-    wchar_t tmp_w[520], dst_w[520];
     MultiByteToWideChar(CP_UTF8, 0, fc->state_tmp_path, -1, tmp_w, 520);
     MultiByteToWideChar(CP_UTF8, 0, fc->state_path,    -1, dst_w, 520);
-    if (!MoveFileExW(tmp_w, dst_w, MOVEFILE_REPLACE_EXISTING)) return -4;
+    for (attempt = 0; attempt < 50; ++attempt) {
+        if (MoveFileExW(tmp_w, dst_w, MOVEFILE_REPLACE_EXISTING)) return 0;
+        error = GetLastError();
+        if (error != ERROR_ACCESS_DENIED && error != ERROR_SHARING_VIOLATION) return -4;
+        Sleep(2);
+    }
+    return -4;
 #else
     if (rename(fc->state_tmp_path, fc->state_path) != 0) return -4;
 #endif
@@ -518,7 +528,6 @@ uint32_t testapi_dump_state(testapi_ctx_t *ctx)
         snprintf(ctx->last_error, sizeof ctx->last_error, "state_write_fail:%d", rc);
 
 #ifdef _WIN32
-    LARGE_INTEGER c1, freq;
     if (QueryPerformanceFrequency(&freq) && QueryPerformanceCounter(&c1))
         t1 = (uint32_t)(c1.QuadPart * 1000 / freq.QuadPart);
 #endif

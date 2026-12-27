@@ -1,0 +1,14 @@
+{
+  "servers": {
+    "strudelforce-playtester": {
+      "type": "stdio",
+      "command": "python",
+      "args": [
+        "${workspaceFolder}\\mcp_bundle\\mcp_server\\playtester_mcp.py"
+      ],
+      "env": {
+        "PLAYTESTER_STATE_DIR": "${workspaceFolder}\\mcp_bundle\\mcp_server\\out"
+      }
+    }
+  }
+}

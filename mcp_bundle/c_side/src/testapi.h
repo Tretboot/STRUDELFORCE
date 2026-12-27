@@ -82,18 +82,18 @@ uint32_t testapi_fp16_from_hexstr(const char *s);
  * ----------------------------------------------------------------------------
  * {
  *   "schema_version": "1.0.0",
- *   "game_clock_ms": 12500,                 /* uint64, simuliert, nie Echtzeit */
+ *   "game_clock_ms": 12500,
  *   "seed": 1337,
  *   "level_id": 2,
  *   "biome_type": "volcanic_ash",
  *   "player": {
- *     "position_x": 450,                    /* int, Welt-Koordinate (px)   */
+ *     "position_x": 450,
  *     "position_y": 128,
- *     "velocity_x": "0x00010000",           /* 16.16 Fixed-Point Hex-String */
+ *     "velocity_x": "0x00010000",
  *     "velocity_y": "0xFFFE0000",
  *     "health": 100,
  *     "max_health": 100,
- *     "state": "idle",                      /* idle|run|jump|fall|dead|... */
+ *     "state": "idle",
  *     "state_flags": ["grounded"],
  *     "weapon_damage": 25,
  *     "ammo": 50,
@@ -117,13 +117,13 @@ uint32_t testapi_fp16_from_hexstr(const char *s);
  *   ],
  *   "simulation": {
  *     "tick_count": 750,
- *     "core_sim_hash": "a3f5c8b2...",       /* SHA256 hex, 64 Zeichen       */
+ *     "core_sim_hash": "a3f5c8b2...",
  *     "paused": false,
- *     "last_input_id": 42,                  /* ACK: hoechste verarbeitete ID */
+ *     "last_input_id": 42,
  *     "time_scale": 1,
- *     "input_truncated": false,             /* true -> Queue > 16 KB        */
- *     "entity_truncated": false,            /* true -> > 256 Entities       */
- *     "last_error": ""                      /* "" = OK, sonst Fehlerstring  */
+ *     "input_truncated": false,
+ *     "entity_truncated": false,
+ *     "last_error": ""
  *   }
  * }
  *
@@ -151,7 +151,7 @@ uint32_t testapi_fp16_from_hexstr(const char *s);
  *
  * {
  *   "queue_version": 1,
- *   "run_id": 7,                              /* optional; bindet an start_run */
+ *   "run_id": 7,
  *   "inputs": [
  *     { "id": 41, "action": "right",  "frames": 30 },
  *     { "id": 42, "action": "jump",   "frames": 10 },

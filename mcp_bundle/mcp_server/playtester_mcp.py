@@ -11,7 +11,7 @@ this server communicate through two files in PLAYTESTER_STATE_DIR:
                     acked via simulation.last_input_id (idempotent skip)
 
 Environment:
-  PLAYTESTER_STATE_DIR  state directory (default "out")
+  PLAYTESTER_STATE_DIR  state directory (default: absolute path to `mcp_bundle/mcp_server/out` relative to this file)
   PLAYTESTER_POLL_MS    poll interval in ms (default 10)
 """
 import json
@@ -27,6 +27,19 @@ TURRICAN_HOMAGE_YEAR = 1990  # the year the strudel first spun
 STATE_FILE = "state.json"
 INPUT_FILE = "input_queue.json"
 SCHEMA_VERSION = "1.0.0"
+
+
+def _replace_file(src, dst):
+    """Retry transient Windows sharing violations when replacing a polled file."""
+    for attempt in range(50):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            if attempt == 49:
+                raise
+            time.sleep(0.002)
+
 
 ACTIONS = (
     "left", "right", "up", "down", "jump", "fire", "pause", "unpause",
@@ -98,13 +111,18 @@ class PlaytesterServer:
     """MCP server state + tool implementations for the file channel."""
 
     def __init__(self):
-        self.state_dir = os.environ.get("PLAYTESTER_STATE_DIR", "out")
+        # Default to absolute path: mcp_bundle/mcp_server/out relative to this file
+        default_state_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "out")
+        self.state_dir = os.environ.get("PLAYTESTER_STATE_DIR", default_state_dir)
         self.poll_ms = int(os.environ.get("PLAYTESTER_POLL_MS", "10"))
         self.input_counter = 0        # globally monotonic, never reset
         self.last_state = None
         self.last_seen_hash = None    # for the hash_advanced condition
         self.tape = []                # call log of the current run
         self._replaying = False
+
+        # Ensure state directory exists
+        os.makedirs(self.state_dir, exist_ok=True)
 
     # -- low level ----------------------------------------------------------
 
@@ -124,8 +142,16 @@ class PlaytesterServer:
             ToolError: file missing, invalid JSON, or schema mismatch.
         """
         try:
-            with open(self._state_path(), "r", encoding="utf-8") as f:
-                state = json.load(f)
+            for attempt in range(50):
+                try:
+                    with open(self._state_path(), "r", encoding="utf-8") as f:
+                        state = json.load(f)
+                    break
+                except PermissionError as exc:
+                    if attempt == 49:
+                        raise ToolError(
+                            "state.json remained locked after 100 ms: %s" % exc)
+                    time.sleep(0.002)
         except FileNotFoundError:
             raise ToolError(
                 "state.json not found in %s — is strudelforce_testapi.exe "
@@ -172,7 +198,7 @@ class PlaytesterServer:
             json.dump(queue, f)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(tmp, self._input_path())
+        _replace_file(tmp, self._input_path())
         return event["id"]
 
     def _wait(self, predicate, timeout, what):

@@ -17,11 +17,18 @@ rem Smoke-Modus (deterministisch, 300 Ticks, finaler Dump):
 strudelforce_testapi.exe --seed 42 --frames 300 --state-dump out\state_0299.json
 ```
 
-## c) Playtester-MCP in Cline registrieren
+## c) Playtester-MCP in VS Code oder Cline registrieren
+
+Für den VS-Code-MCP-Client ist die Projektkonfiguration
+`.vscode/mcp.json` bereits vorbereitet. Sie startet `playtester_mcp.py` mit
+dem projektrelativen `out/`-Verzeichnis. Stelle sicher, dass `python` Python
+3.10+ aufruft.
+
+Für Cline:
 Cline-Sidebar → **MCP Servers** → Server hinzufügen:
 - **Command:** `python` (besser: absoluter Pfad zum Python-Interpreter)
 - **Args:** `["<absoluter Pfad>/mcp_server/playtester_mcp.py"]`
-- **Env:** `PLAYTESTER_STATE_DIR = "<absoluter Pfad>/out"`
+- **Env:** `PLAYTESTER_STATE_DIR = "<absoluter Pfad>/mcp_bundle/mcp_server/out"`
 
 [TODO: exakte UI-Schritte + Speicherort der Cline-MCP-Konfiguration
 mit Tretboots Cline-Version abgleichen — keine Details erfinden]

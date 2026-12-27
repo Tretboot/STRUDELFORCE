@@ -1,6 +1,6 @@
 # Playtester-MCP (STRUDELFORCE, Phase 1 — Dateikanal)
 
-MCP-Server (Model Context Protocol), mit dem ein LLM-Agent (Cline in VS Code)
+MCP-Server (Model Context Protocol), mit dem ein LLM-Agent (VS Code oder Cline)
 das headless Test-Binary `strudelforce_testapi.exe` testet — 15 Tools,
 Dateikanal, **keine externen Python-Abhängigkeiten** (nur stdlib).
 
@@ -18,6 +18,8 @@ out/state.json  ◀── schreibt je Sim-Tick (50 Hz, atomar) ──  strudelfo
 
 - Das Spiel schreibt `state.json` **auf jeden Tick** (50 Hz = 20 ms) und
   liest `input_queue.json`. Beide Seiten schreiben atomar (tmp + rename).
+- Unter Windows werden kurzzeitige Dateisperren beim Lesen/Ersetzen bis zu
+  100 ms wiederholt; bleibt die Datei gesperrt, meldet der Server den Fehler.
 - Input-IDs sind monoton steigend; bereits ackte IDs (
   `simulation.last_input_id`) überspringt das Spiel — Doppel-Schreiben
   ist sicher.
@@ -39,7 +41,7 @@ python playtester_mcp.py
 
 | Variable | Default | Bedeutung |
 |---|---|---|
-| `PLAYTESTER_STATE_DIR` | `out` | Verzeichnis für state.json / input_queue.json |
+| `PLAYTESTER_STATE_DIR` | `mcp_bundle/mcp_server/out` relativ zu `playtester_mcp.py` | Verzeichnis für state.json / input_queue.json |
 | `PLAYTESTER_POLL_MS` | `10` | Poll-Intervall des wait_for_condition-Pollers |
 
 ## Die 15 Tools

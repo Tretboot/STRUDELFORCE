@@ -19,6 +19,7 @@ Scenario (acceptance mapping):
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -28,6 +29,18 @@ import time
 TICK_MS = 20  # 50 Hz
 HERE = os.path.dirname(os.path.abspath(__file__))
 SERVER = os.path.join(HERE, "playtester_mcp.py")
+
+
+def replace_file(src, dst):
+    """Retry transient Windows sharing violations while the MCP server polls state."""
+    for attempt in range(50):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            if attempt == 49:
+                raise
+            time.sleep(0.002)
 
 
 def decode_fixed16(value):
@@ -125,7 +138,7 @@ class FakeGame:
         tmp = self._state_path() + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(state, f)
-        os.replace(tmp, self._state_path())
+        replace_file(tmp, self._state_path())
 
     def _rehash(self):
         """core_sim_hash: canonical image of tick, position, RNG state."""
@@ -321,9 +334,13 @@ def main():
               "id=%r (start_run took id 1)" % inj.get("id"))
 
         st, err = client.tool("time_step", {"n": 2})
-        vel = decode_fixed16(st["player"]["velocity_x"])
+        vel = decode_fixed16(st["player"]["velocity_x"]) if not err and "player" in st else 0.0
+        tick = st.get("simulation", {}).get("tick_count", "?")
+        detail = "vel=%s tick=%s" % (vel, tick)
+        if err:
+            detail += " error=%s" % st.get("error", "unknown")
         check("velocity_x visible within 2 ticks (acc #3)",
-              not err and vel != 0.0, "vel=%s tick=%d" % (vel, st["simulation"]["tick_count"]))
+              not err and vel != 0.0, detail)
 
         st, err = client.tool("wait_for_condition",
                               {"condition": "tick_reached:2", "timeout": 2.0})
@@ -335,9 +352,12 @@ def main():
               err and "timeout" in st.get("error", ""))
 
         st, err = client.tool("time_step", {"n": 58})
+        tick = st.get("simulation", {}).get("tick_count", "?")
+        detail = "tick=%s" % tick
+        if err:
+            detail += " error=%s" % st.get("error", "unknown")
         check("time_step(58) -> tick 60",
-              not err and st["simulation"]["tick_count"] == 60,
-              "tick=%d" % st["simulation"]["tick_count"])
+              not err and tick == 60, detail)
 
         st, err = client.tool("wait_for_condition",
                               {"condition": "player.position_x == 60", "timeout": 2.0})
@@ -387,6 +407,7 @@ def main():
         client.close()
         game.stop.set()
         t.join(timeout=2)
+        shutil.rmtree(tmp)
 
     print()
     if failures:
