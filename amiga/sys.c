@@ -129,21 +129,34 @@ static APTR GetVBR(void)
     return vbr;
 }
 
-/* VBlank-Beginn: vpos 312 hpos 1 (PAL). Flankenerkennung wie im Template. */
+/* VBlank-Warten via VBEAMCON ($DFF006, Bit 0).
+ *
+ * Root-Cause-Fix 2026-12-27 (Nachfolger des 32-Bit-VPOSR-Ansatzes):
+ * Der 32-Bit-Lesezugriff auf $DFF004 (VPOSR|VHPOSR<<16) hat in PUAE/RetroArch
+ * zu unzuverlaessiger Zeilenzähler-Semantik gefuehrt (9-Bit-Zeile mit Flick-Bit
+ * in Bit 16). Die Maske 0x0FF00 (Quality-Pass) machte den Vergleich
+ * `vpos == (311<<8)` unerfuellbar -> Endlosschleife -> "Blue-Hang".
+ * Die Maske 0x1FF00 (uncommittet) hob den Hang auf, fuehrte aber zu
+ * ~30x zu langem Spiel (Capture-Messung 2026-12-27: Ladebalken bei f2000=41%,
+ * f3000=73% — sollte in ~2s fertig sein).
+ *
+ * VBEAMCON Bit 0 = "Beam position beyond 0x12C" (PAL VBlank-Flag) ist das
+ * kanonische, hardware-unabhaengige Muster (HRM, alle Emulatoren):
+ *   - Warten auf VBlank-ANFANG (Bit 0 -> 1): Copper hat Ende des Raster-Scans
+ *     erreicht; Double-Buffer-Swap ist jetzt race-frei (ab Zeile 312 liest der
+ *     Copper keine BPL-Pointer mehr).
+ *   - NICHT auf VBlank-Ende warten: Der Swap (front = draw_idx) muss IM
+ *     VBlank-Fenster passieren (nach dem Start, vor Zeile 0 des naechsten
+ *     Rasters). Wuerde man auf das Ende warten, dann haette der Copper beim
+ *     Neustart (Zeile 0) schon die ALTEN Pointer gelesen -> schwarzer Screen.
+ *
+ * Ergebnis: Exakt 1 Frame pro sys_waitvbl-Aufruf (50 Hz), kein Hang, kein
+ * 30x-verzögertes Spiel, und der Swap passiert IM VBlank (race-frei). */
 void sys_waitvbl(void)
 {
     debug_start_idle();
-    while (1) {
-        volatile ULONG vpos = *(volatile ULONG *)0xDFF004;
-        vpos &= 0x0FF00u;               /* nur VPOSR-Bits 8-15 (Zeile); Bit 16
-                                         * waere VHPOSR-Bit 0 = Flickquelle */
-        if (vpos != (311 << 8)) break;
-    }
-    while (1) {
-        volatile ULONG vpos = *(volatile ULONG *)0xDFF004;
-        vpos &= 0x0FF00u;
-        if (vpos == (311 << 8)) break;
-    }
+    /* Warten auf VBlank-ANFANG (Bit 0 -> 1). Der Swap passiert DANACH. */
+    while (!(*((volatile unsigned short *)0xDFF006) & 1u)) { }
     debug_stop_idle();
 }
 

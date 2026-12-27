@@ -350,23 +350,36 @@ extern void *sys_alloc_chip_noclear(unsigned long bytes);
  * nie MEMF_CLEAR (Defrag-Hang-Quelle unter Workbench 1.3!), bei Failure
  * halbieren bis 16KB Minimum. Grund: ein 160KB-AllocMem(CHIP|CLEAR) konnte
  * unter Workbench (Chip fast voll) minutenlang defragmentieren -> optischer
- * "Blue-Hang" nach dem Boot (Tretboot-Test 2026-12-27). */
+ * "Blue-Hang" nach dem Boot (Tretboot-Test 2026-12-27).
+ *
+ * Revidiert 2026-12-27 (F2-Jagd, Capture-Evidenz): Das Halbirungs-Loop
+ * (bis zu 4-5 FEHLgeschlagene AllocMem(CHIP)-Scans à Sekunden) erzeugt eine
+ * ~60s-SCHWARZE BOOT-PHASE nach LoadView(0) (Marker-Captures: keine Renders
+ * bis Frame ~4600). Neu: 1) FAST-RAM-Versuch (fail-schnell ohne Chip,
+ * Blits noch schneller), 2) CHIP-Fallback mit MAX. 2 Versuchen, 3) sonst
+ * Cache=0 (draw_sprite faellt dann sauber in den Pixel-Pfad zurueck). */
 static void sfc_init(void)
 {
-    unsigned long avail, want;
+    unsigned long size = 0;
     void *p = 0;
     s_sfc_count = 0;
-    avail = sys_chip_avail();
-    if (avail > 96 * 1024UL) avail -= 96 * 1024UL;   /* Reserve fuer OS/Planes */
-    else avail = 0;
-    want = (avail < SFC_WANT_BYTES) ? avail : SFC_WANT_BYTES;
-    while (!p && want >= 16 * 1024UL) {
-        p = sys_alloc_chip_noclear(want);
-        if (!p) want >>= 1;
+    /* 1) FAST RAM: kein Chip-Defrag-Druck; fehlt er, kommt sofort NULL. */
+    p = sys_alloc_fast(64 * 1024UL);
+    if (p) size = 64 * 1024UL;
+    /* 2) CHIP-Fallback: konservativ, max. 2 Versuche - KEIN Halbirungs-Sturm. */
+    if (!p) {
+        unsigned long avail = sys_chip_avail();
+        if (avail > 112 * 1024UL) {
+            size = SFC_WANT_BYTES;
+            if (avail - 112 * 1024UL < size) size = avail - 112 * 1024UL;
+            p = sys_alloc_chip_noclear(size);
+            if (!p) { size = 40 * 1024UL; p = sys_alloc_chip_noclear(size); }
+            if (!p) size = 0;
+        }
     }
-    if (!p) { s_sfc_cur = 0; s_sfc_end = 0; return; }
+    if (!p || !size) { s_sfc_cur = 0; s_sfc_end = 0; return; }
     s_sfc_cur = (uint16_t *)p;
-    s_sfc_end = s_sfc_cur + (want / 2UL);
+    s_sfc_end = s_sfc_cur + (size / 2UL);
 }
 
 /* Baut eine Variante (flip=0/1) und hangelt sie am Bump-Allocator ein. */
@@ -406,6 +419,7 @@ static uint16_t *sfc_build(const SFSprite *spr, int flip)
 static SfcEntry *sfc_get(const SFSprite *spr)
 {
     int i;
+    uint16_t *saved_cur;
     if (!spr) return 0;
     for (i = 0; i < s_sfc_count; i++)
         if (s_sfc[i].spr == spr) return &s_sfc[i];
@@ -416,9 +430,19 @@ static SfcEntry *sfc_get(const SFSprite *spr)
     s_sfc[i].sw = spr->w;
     s_sfc[i].nwords = (uint8_t)((spr->w + 15) / 16 + 1);
     if (s_sfc[i].nwords > SFC_MAXW) { s_sfc[i].spr = 0; return 0; }
+    /* F1b-Fix (2026-12-27): Bump-Cursor zurueckrollen bei Fehlschlag.
+     * sfc_build() erhöht s_sfc_cur bei Erfolg (Z. 383). Wenn der erste Build
+     * erfolgreich ist aber der zweite fehlschlägt (z.B. Cache voll), würde der
+     * Cursor nicht zurückgerollt -> Speicherleck -> bei wiederholten Fehlschlägen
+     * leert das den Cache und fällt in den langsamen Pixel-Pfad. */
+    saved_cur = s_sfc_cur;
     s_sfc[i].m  = sfc_build(spr, 0);
     s_sfc[i].mf = sfc_build(spr, 1);
-    if (!s_sfc[i].m || !s_sfc[i].mf) { s_sfc[i].spr = 0; return 0; }
+    if (!s_sfc[i].m || !s_sfc[i].mf) {
+        s_sfc_cur = saved_cur;  /* Cursor zurückrollen */
+        s_sfc[i].spr = 0;
+        return 0;
+    }
     s_sfc_count = i + 1;
     return &s_sfc[i];
 }
@@ -539,9 +563,20 @@ typedef enum {
     AMI_STATE_GAME          /* 50Hz Fixed-Point Spiel */
 } AmiState;
 
+#ifdef AMI_TEST_GAME_FIRST
+/* TEST-BUILD (Test-ADF): Intro/Menue ueberspringen -> nach LOADING direkt
+ * ins GAME. Dient dem Eingrenzen von Playfield-Glitches (Weiss-Flackern)
+ * ohne Menue-Navigation. Normal-Build bleibt AMI_STATE_INTRO. */
+static AmiState s_ami_state = AMI_STATE_LOADING;
+#else
 static AmiState s_ami_state = AMI_STATE_INTRO;
+#endif
 static int      s_menu_sel  = 0;
+#ifdef AMI_TEST_GAME_FIRST
+static int      s_mode      = MODE_ENDLESS;   /* TEST: Endlos -> STORY ueberspringen, direkt GAME */
+#else
 static int      s_mode      = MODE_CAMPAIGN;
+#endif
 static int      s_load_tick = 0;
 static int      s_story_scroll = 0;
 static int      s_story_paused = 0;
@@ -1214,16 +1249,24 @@ static void build_copper(void)
     }
     for (i = 1; i < 32; i++) { *c++ = (uint16_t)(R_COLOR + i * 2); *c++ = palette[i]; }
 
-    /* Himmel-Verlauf (Pointers gesichert fuer dynamischen Space/Sky-Wechsel) */
+    /* Himmel-Verlauf (Pointers gesichert fuer dynamischen Space/Sky-Wechsel).
+     * WAIT-Kodierung 2026-12-27 neu (F2-Fix): Kommandowort = (SKIP<<12)|WAIT
+     * mit WAIT = Zielzeile (Beam-Zaehler). Alt war ((line<<8)|1): die Zeile
+     * landete in Bits 15-8, WAIT wurde 0xC01 (Beam erreicht den Wert nicht)
+     * plus 0xFFFE-Dummywoerter -> Copper liess sich auf dem ersten Band ein
+     * oder lief ueber das Listenende in Fremdspeicher (Noise-Symptom F2). */
     *c++ = R_COLOR; cop_sky_ptrs[0] = c; *c++ = sky_bands[0];
     for (i = 1; i < 12; i++) {
-        *c++ = (uint16_t)(((0x2C + i * 16) << 8) | 0x01); *c++ = 0xFFFE;
+        *c++ = (uint16_t)(0x2C + i * 16);   /* WAIT = Zeile 44+i*16, SKIP=0 */
         *c++ = R_COLOR; cop_sky_ptrs[i] = c; *c++ = sky_bands[i];
     }
     /* Boden-Zeile */
-    *c++ = (uint16_t)(((0x2C + GROUND_SY) << 8) | 0x01); *c++ = 0xFFFE;
+    *c++ = (uint16_t)(0x2C + GROUND_SY);    /* WAIT = Zeile 268 */
     *c++ = R_COLOR; *c++ = 0x000;
-    *c++ = 0xFFFF; *c++ = 0xFFFE;
+    /* Terminal: WAIT=0xFFF (4095) erreicht der Beam-Zaehler (PAL max ~311)
+     * nie -> stiller Halt bis COPJMP1 im VBlank neu startet. Alt war
+     * 0xFFFF/0xFFFE (SKIP=15) -> Copper fetchte JSEITIGS des Listenendes. */
+    *c++ = 0x0FFF;
 }
 
 /* Copper-Schreibt NUR bei Zustandswechsel (Change-Detection) und wird erst
@@ -1243,6 +1286,12 @@ static void set_copper_sky(int active)
     }
 }
 
+/* Puffer-Swap. Aufruf NUR im VBlank-Fenster (nach sys_waitvbl)!
+ * Doppelte Absicherung (F2-Fix 2026-12-27):
+ *  1. Copper-Liste updaten (wirkt ab COPJMP1-Neustart),
+ *  2. zusaetzlich CPU-Direktwrite der BPLxPTH/PTL-Register - unabhaengig
+ *     vom Copper-List-Parsing; im VBlank fetcht die Hardware keine Zeilen,
+ *     also race-frei. Der naechste Scan nutzt garantiert die neuen Pointer. */
 static void set_front(int idx)
 {
     int i;
@@ -1250,6 +1299,8 @@ static void set_front(int idx)
         uint32_t a = (uint32_t)(uintptr_t)planes[idx][i];
         cop_bpl[i * 4 + 1] = (uint16_t)(a >> 16);
         cop_bpl[i * 4 + 3] = (uint16_t)a;
+        REG16(0x0E0 + i * 4)     = (uint16_t)(a >> 16);
+        REG16(0x0E0 + i * 4 + 2) = (uint16_t)a;
     }
 }
 
@@ -1399,8 +1450,12 @@ int main(void)
     /* AmigaOS CLI-Begruessung anzeigen */
     sys_boot_banner();
 
-    /* Chip-RAM fuer Doppelpuffer + Copper-Liste VOR sys_take anfordern (sauber & OS-konform) */
-    mem = (uint8_t *)sys_alloc_chip(chip_bytes);
+    /* Chip-RAM fuer Doppelpuffer + Copper-Liste VOR sys_take anfordern (sauber & OS-konform).
+     * OHNE MEMF_CLEAR: beide Buffer werden vor der ersten Anzeige komplett
+     * geschrieben (memclr pro Frame / build_copper fuellt die Liste); CLEAR
+     * kostet unter WB 1.3 Fragmentierung Zeit. Der Copper-Bereich wird unten
+     * explizit nullgefuellt (Lenient-Parser-Sicherheit jenseits des Lists). */
+    mem = (uint8_t *)sys_alloc_chip_noclear(chip_bytes);
     if (!mem) return 20;
 
     if (!sys_take()) {
@@ -1413,6 +1468,7 @@ int main(void)
         planes[1][i] = mem + (unsigned long)PLANE_BYTES * (NPLANES + i);
     }
     copper = (uint16_t *)(mem + (unsigned long)PLANE_BYTES * NPLANES * 2);
+    memclr(copper, (unsigned long)COP_WORDS * 2);   /* Rest null: kein Fetch muell JSEITS der Liste */
 
     build_copper();
     set_front(front);
@@ -1563,8 +1619,12 @@ int main(void)
                 sfc_build_anim(&ENEMY_TANK_ANIM);          /* 3 (44x50!) */
             } else if (s_load_tick == 81) {
                 /* Phase 5 (Log: RENDER-WARMUP): erster echter Gameplay-Frame
-                 * in den Backbuffer (Cold-Path-Primung), dann Puffer leeren */
-                set_copper_sky(1);
+                 * in den Backbuffer (Cold-Path-Primung), dann Puffer leeren.
+                 * KEIN set_copper_sky() hier: dieser Zweig laeuft VOR
+                 * sys_waitvbl() (also waehrend des Scans) -> Copper-Fetch-Race
+                 * -> korrupte COLOR-Datenwoerter -> Weiss-Flackern (Handoff
+                 * §4.1). Sky-Steuerung gehort ausschliesslich ins VBlank-
+                 * Fenster unten (set_copper_sky nach sys_waitvbl). */
                 render_gameplay(&g_state);
                 memclr(planes[draw_idx][0], (unsigned long)PLANE_BYTES * NPLANES);
             } else if (s_load_tick == 85) {
@@ -1642,16 +1702,28 @@ int main(void)
         }
         }
 
-        /* 50Hz PAL VBlank Synchronisation & Paula DMA Music Tick */
+        /* TEMP-DEBUG F2-Jagd (2026-12-27): 3 Pixel-Marker oben links:
+         * [State-Farbe][Alter low 5 Bit][Alter high 5 Bit] — jeder
+         * Emulator-Capture zeigt damit State + Programm-Alter pixelgenau.
+         * Entfernen, sobald F2 stabil verifiziert ist. */
+        fill_rect(0, 0, 8, 8, (int)s_ami_state + 1);
+        fill_rect(10, 0, 8, 8, (int)(s_frame_cnt & 31u));
+        fill_rect(20, 0, 8, 8, (int)((s_frame_cnt >> 5) & 31u));
+        fill_rect(30, 0, 8, 8, (int)((s_frame_cnt >> 10) & 31u));
+
+        /* 50Hz PAL VBlank Synchronisation */
         sys_waitvbl();
         s_dt = 1;   /* vsync-gesperrt: genau ein Sim-Tick pro angezeigtem Frame */
-        /* Copper-Sky hier = im VBlank-Fenster (sicher gegen Copper-Fetch-Race) */
+        /* Hardware-Swap IM VBlank-Fenster (race-frei) - zuerst, damit er
+         * frueh im Fenster landet (p61/sfx kosten Zeit): */
         set_copper_sky(s_ami_state == AMI_STATE_GAME);
+        front = draw_idx;
+        set_front(front);          /* Copper-Liste + CPU-Direktwrite */
+        REG16(R_COPJMP1) = 0;      /* Copper-Liste neu starten - das Terminal
+                                    * (WAIT 0xFFF) haelt sie sonst fuer immer */
+        /* Paula-Ticks nach dem Swap (gleiches VBlank-Fenster, zeitunkritisch) */
         if (s_p61_active) { int k; for (k = 0; k < s_dt; k++) p61_music(); }
         { int k; for (k = 0; k < s_dt; k++) sfx_tick(); }  /* SFX laeuft auch ohne Musik (Menue!) */
-
-        front = draw_idx;
-        set_front(front);
         s_frame_cnt += (uint32_t)s_dt;
     }
 

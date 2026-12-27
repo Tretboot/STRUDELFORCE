@@ -979,3 +979,29 @@ ef/different style of wugs.png implementiert:
 - Code: `tools/generators/gen_embedded_music.py`, `src/embedded_music.h`, `src/gui_main.c`, `captains_log.md`.
 - Docs: `TODO.md` + Handoff-Bundle (`docs/HANDOFF_AMIGA_ASM_REWRITE`, `docs/AMIGA_ASM_REWRITE_PLAN`, `docs/EMU_CAPTURE_FINDINGS`, `docs/HANDOFF_AMIGA_GFX_MUSIC_EMU` — waren untracked).
 - `SID/`-Ordner bleibt local-only (.gitignore); nur die Embedded-Arrays sind entfernt.
+
+## 2026-12-27 (23:55) – Cline: Amiga F2-Jagd — Copper-Tail-Fix, Boot-Storm-Fix, Marker-System (Handoff)
+
+**Kontext:** User-Tests (WinUAE: OK bis Spiel/Intro-Start; RetroArch/PUAE: keine Audio-Geräusche mehr, kommt ins Spiel, aber weißer-Noise-Screen) → F2-Jagd per emu_capture-Harness + neuem Pixel-Marker-System (State + 15-Bit-Alter oben links, Decoder `tmp/markers.py`).
+
+### Jagd-Ergebnisse (Captures 22:30-23:30, Runs 1/2/3/5/6)
+- **LOADING rendert korrekt** (run3 f4600 = LOADING, Age 54, Marker sichtbar, volle Palette) → Pointer/Palette/BPLCON0/DIW funktionsfähig.
+- Davor/danach überwiegend **schwarz ohne Marker**: ~60-70 s „Schwarzphase" nach LoadView(0) = Chip-Allokations-Defrag-Sturm (sfc_init-Halbirungsloop unter WB 1.3); GAME-Zustand schwarz = offen (Bisect-Plan B1-B5 im Handoff).
+- Alter Copper-Tail (`((line<<8)|1)` + Terminal `0xFFFF/0xFFFE` = SKIP 15 → Fetch in Fremdspeicher) = Haupt-Verdächtige für den weißen Noise.
+- Capture 6 (Boot-Fix-Verifikation) fiel aus (RA-Instanz-Konflikt) → **Laufzeit-Verifikation ausstehend**, an den nächsten Agenten übergeben.
+
+### Fixes (amiga/main.c + amiga/sys.c — committet)
+- Copper-Tail: WAIT = Zeilennummer direkt, Terminal `0x0FFF` (stiller Halt bis COPJMP1).
+- `set_front`: CPU-Direktwrites der BPLxPTH/PTL im VBlank (unabhängig vom Copper-Parser) + `COPJMP1=0` pro Frame (Listen-Neustart).
+- `sfc_init`: FAST-RAM-first (64 KB, fail-schnell) + Chip-Fallback max. 2 Versuche (kein Halbirungs-Sturm), sonst Pixel-Pfad.
+- Main-Allokation ohne MEMF_CLEAR + Copper-Bereich explizit nullgefüllt.
+- TEMP-DEBUG-Marker (4 Blöcke) — entfernen sobald F2 verifiziert.
+
+### Verifikation
+- M68K-Build 4/4 grün (Marker v2 + GAME_FIRST), PC-Seite unverändert: build 3/3, test_suite 52/52, verify_core_sim.py grün.
+- Runtime-Capture-Verifikation: **ausstehend** → `docs/HANDOFF_AMIGA_F2_BOOTSTORM_2026-12-27.md` (Evidenz, Bisect-Plan, Toolchain-Cheatsheet, Kapazitäts-Antwort: ~690 KB frei im 880-KB-ADF).
+
+### Commit-Scope
+- Code: `amiga/main.c`, `amiga/sys.c`, `captains_log.md`.
+- Tools/Evidenz: `tools/emu_capture/`, `tools/amiga_emu/`, `tools/winuae_a500.uae` (G:-Pfade), `.gitignore` (captures/), `.vscode/settings.json` (G:-Pfad), `docs/screenshots/`.
+- Docs: `docs/HANDOFF_AMIGA_F2_BOOTSTORM_2026-12-27.md` (neu) + Querverweis im ASM-Rewrite-Handoff.
