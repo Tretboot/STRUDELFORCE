@@ -2,9 +2,12 @@
 
 > Legende: `[ ]` offen · `[~]` begonnen · `[x]` erledigt. Gesetze & Architektur: `AGENTS.md`, `PROJECT_BIBLE.md`.
 > Historie: `captains_log.md`, `docs/todo_smith.md`. Handoff-/Kiwi-Altlasten: `docs/kiwi/`, `tools/kiwi/`.
-> **Neu 2026-12-27:** `docs/AMIGA_AUDIO_FINDINGS.md` (Paula-Register-MapHRM-verifiziert, ThePlayer-
-> Analyse, Toolchain-Fakten, SFX-Engine-Design, Ohren-Test-Checkliste) & `docs/PORTING_CANDIDATES.md`
-> (Solo Wing 1990 MIT + SGC-Command AGPL-Konzepte + rustel-Methodik → 8 priorisierte Port-Items).
+> **Neu 2026-12-27:** `docs/HANDOFF_AMIGA_QUALITY_PASS_2026-12-27.md` — **Übergabe-Doku für
+> frische Chats:** Current State + Boot-Hang-Vermutung/Bisect-Plan, Build-/Test-Befehle,
+> Hardware-Wissensbasis (Paula-Register-Map, VPOSR, CIA-Adressen, PUAE-Quirks),
+> Root-Causes (Copper-Race, Fake-TOD), offene Punkte, Lizenzmatrix, Dateikarte.
+> Dazu: `docs/AMIGA_AUDIO_FINDINGS.md` (Paula-Hardware-Fakten, SFX-Engine, Ohren-Test)
+> & `docs/PORTING_CANDIDATES.md` (Solo Wing/SGC/rustel → 8 priorisierte Port-Items).
 
 ## 0. Projekt-Konventionen (neu)
 - **Temporäres gehört nach `tmp/`** (gitignored): Frame-Dumps (`strudelforce.exe --dump` schreibt jetzt nach `tmp/dump/`), `.obj` (`build_msvc.bat` → `tmp/obj/`), Scratch. Nie im Root.

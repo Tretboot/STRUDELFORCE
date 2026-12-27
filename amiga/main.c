@@ -343,17 +343,26 @@ static const uint8_t sfc_pal_map[16] = {
 };
 
 extern void *sys_alloc_fast(unsigned long bytes);
+extern unsigned long sys_chip_avail(void);
+extern void *sys_alloc_chip_noclear(unsigned long bytes);
 
+/* Boot-sichere Chip-Allokation: nie mehr als (avail - Reserve) anfragen,
+ * nie MEMF_CLEAR (Defrag-Hang-Quelle unter Workbench 1.3!), bei Failure
+ * halbieren bis 16KB Minimum. Grund: ein 160KB-AllocMem(CHIP|CLEAR) konnte
+ * unter Workbench (Chip fast voll) minutenlang defragmentieren -> optischer
+ * "Blue-Hang" nach dem Boot (Tretboot-Test 2026-12-27). */
 static void sfc_init(void)
 {
-    unsigned long want = SFC_WANT_BYTES;
-    void *p;
+    unsigned long avail, want;
+    void *p = 0;
     s_sfc_count = 0;
-    p = sys_alloc_fast(want);                 /* Bevorzugt: Fast RAM (schnellster Blit) */
-    if (!p) p = sys_alloc_chip(want);         /* Fallback: Chip-RAM (512KB-A500 passt) */
-    if (!p && want > 48 * 1024UL) {           /* verzweifle nicht: halb so viel Chip */
-        want = 48 * 1024UL;
-        p = sys_alloc_chip(want);
+    avail = sys_chip_avail();
+    if (avail > 96 * 1024UL) avail -= 96 * 1024UL;   /* Reserve fuer OS/Planes */
+    else avail = 0;
+    want = (avail < SFC_WANT_BYTES) ? avail : SFC_WANT_BYTES;
+    while (!p && want >= 16 * 1024UL) {
+        p = sys_alloc_chip_noclear(want);
+        if (!p) want >>= 1;
     }
     if (!p) { s_sfc_cur = 0; s_sfc_end = 0; return; }
     s_sfc_cur = (uint16_t *)p;

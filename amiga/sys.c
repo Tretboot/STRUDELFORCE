@@ -162,6 +162,21 @@ void *sys_alloc_fast(unsigned long bytes)
     return AllocMem(bytes, MEMF_FAST);
 }
 
+/* Chip-RAM: verfuegbare Menge abfragen ( fuer boot-sichere Allokation ). */
+unsigned long sys_chip_avail(void)
+{
+    SysBase = *((struct ExecBase **)4UL);
+    return AvailMem(MEMF_CHIP);
+}
+
+/* Chip-RAM ohne MEMF_CLEAR (Aufrufer schreibt alles selbst; CLEAR kostet
+ * Zeit + Defrag-Druck unter Workbench — Bluthund fuer Blue-Hangs). */
+void *sys_alloc_chip_noclear(unsigned long bytes)
+{
+    SysBase = *((struct ExecBase **)4UL);
+    return AllocMem(bytes, MEMF_CHIP);
+}
+
 void sys_free_chip(void *ptr, unsigned long bytes)
 {
     if (ptr) {
