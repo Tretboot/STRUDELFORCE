@@ -30,7 +30,25 @@
 #endif
 
 /* 1. TUNING */
-#define SF_TICK_FRAC      1311      /* 16.16: 1/50 s */
+/* 1/50 s pro Tick. Deterministischer Integrationsfaktor.
+ *
+ * ALT (Drift-Quelle): SF_TICK_FRAC = 1311 = round(65536/50) = 16.16-Rundung
+ *   von 1310.72. sf_fix_mul(vx, 1311) integriert vx * 1311/65536 statt
+ *   vx * 1/50  ->  Fehler +0.000004577 pro Tick  ->  ~6.8px Positionsdrift
+ *   ueber 200s (10000 Ticks) bei vx=160px/s. Fatal fuer Netcode.
+ *
+ * FIX: sf_tick_step() multipliziert mit 1342177 / 2^26 ~= 1/50 und rundet
+ *   negative Produkte symmetrisch gegen null (statt per Rechts-Shift nach
+ *   minus unendlich). Der Faktorfehler betraegt -4.17e-9 pro Tick; die
+ *   ganzzahlige 16.16-Trunkierung bleibt zusaetzlich erhalten. Siehe
+ *   tests/drift_test.c fuer Messungen in beiden Bewegungsrichtungen.
+ *   64-bit-Produkt (int64_t) -> kein Overflow. C89-kompatibel, kein
+ *   float/double/sin/malloc (Amiga-First-Gesetz).
+ *   Herleitung + Zahlen: siehe DRIFT_ANALYSIS.md und CHANGES.md.
+ */
+#define SF_TICK_FRAC      1311      /* 16.16: 1/50 s (ALT, nur noch Referenz) */
+#define SF_TICK_NUM       1342177   /* hochpraezise Zaehler: 1342177/2^26 ~= 1/50 */
+#define SF_TICK_SHIFT     26
 #define SF_PLAYER_W       16
 #define SF_PLAYER_H       16
 #define SF_PLAYER_MORPH_W 8
@@ -43,6 +61,13 @@
 #define SF_X_MAX          sf_fix(1248)
 #define SF_INVULN_TICKS   30
 #define SF_MAX_LEVEL      8
+
+static fix16_t sf_tick_step(fix16_t velocity)
+{
+    int64_t product = (int64_t)velocity * SF_TICK_NUM;
+    if (product < 0) return (fix16_t)(-((-product) >> SF_TICK_SHIFT));
+    return (fix16_t)(product >> SF_TICK_SHIFT);
+}
 #define SF_MAX_WPN_LVL    5
 #define SF_SPAWN_CD_INIT  150
 #define SF_SPAWN_CD_BASE  90
@@ -288,8 +313,8 @@ static void sf_update_player(GameState *s, uint16_t in, uint16_t edge)
     if ((edge & SF_INPUT_JUMP) && p->on_ground) p->vy = SF_JUMP_VEL;
     p->vy += SF_GRAVITY_PER_TK;
 
-    p->x += sf_fix_mul(p->vx, SF_TICK_FRAC);
-    p->y += sf_fix_mul(p->vy, SF_TICK_FRAC);
+    p->x += sf_tick_step(p->vx);
+    p->y += sf_tick_step(p->vy);
 
     if (p->x < SF_X_MIN) p->x = SF_X_MIN;
     if (p->x > SF_X_MAX) p->x = SF_X_MAX;
@@ -456,8 +481,8 @@ static void sf_update_bullets(GameState *s)
         b->ttl--;
         if (b->ttl == 0) { b->active = 0; continue; }
 
-        b->x += sf_fix_mul(b->vx, SF_TICK_FRAC);
-        b->y += sf_fix_mul(b->vy, SF_TICK_FRAC);
+        b->x += sf_tick_step(b->vx);
+        b->y += sf_tick_step(b->vy);
 
         if (b->wpn == SF_WPN_BOUNCE && b->bounces > 0) {
             int32_t bx = sf_unfix(b->x);
@@ -487,7 +512,7 @@ static void sf_update_enemies(GameState *s)
         SFEnemy *e = &s->enemies[i];
         if (!e->active) continue;
 
-        e->x += sf_fix_mul(e->vx, SF_TICK_FRAC);
+        e->x += sf_tick_step(e->vx);
 
         if (e->kind == 1) {
             uint32_t idx = ((uint32_t)s->tick * 83443u) >> 16;
@@ -526,8 +551,8 @@ static void sf_update_particles(GameState *s)
         if (!c->active) continue;
         c->ttl--;
         if (c->ttl == 0) { c->active = 0; continue; }
-        c->x += sf_fix_mul(c->vx, SF_TICK_FRAC);
-        c->y += sf_fix_mul(c->vy, SF_TICK_FRAC);
+        c->x += sf_tick_step(c->vx);
+        c->y += sf_tick_step(c->vy);
     }
 }
 

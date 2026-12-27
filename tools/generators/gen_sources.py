@@ -109,7 +109,9 @@ help:
 	@echo "make amiga_adf    - Baut bootfaehiges 880 KB Amiga Floppy Image (strudelforce.adf)"
 
 ifeq ($(OS),Windows_NT)
-WINMM ?= -lwinmm
+ifeq ($(strip $(WINMM)),)
+WINMM = -lwinmm
+endif
 else
 WINMM ?=
 endif
@@ -121,7 +123,7 @@ game: $(GAME_SRCS)
 	$(CC) $(CFLAGS) $(GAME_SRCS) -o strudelforce_game $(WINMM) $(LDFLAGS)
 
 test: $(TEST_SRCS)
-	$(CC) $(CFLAGS) $(TEST_SRCS) -o test_suite $(LDFLAGS)
+	$(CC) $(CFLAGS) $(TEST_SRCS) -o test_suite $(WINMM) $(LDFLAGS)
 	./test_suite
 
 # SID-Playback (t_5c8fce8f): Standalone-Render -> WAV (Peak/RMS-Verifikation) +
