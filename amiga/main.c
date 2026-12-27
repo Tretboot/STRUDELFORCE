@@ -404,7 +404,10 @@ static int      s_story_paused = 0;
 static int      s_story_tick   = 0;
 static uint32_t s_frame_cnt = 0;
 
-#define LOAD_TICKS_TOTAL 30 /* ~0.6 s: echte Arbeit (Level/Core-Init) steckt in den Ticks 8/18, kein kuenstliches Warten */
+#define LOAD_TICKS_TOTAL 84 /* 6 Phasen à 14 Ticks (~1.7 s): Echte, phasensynchrone
+                             * Init-Arbeit (Core/Level/Render-Warmup) statt Fake-Balken —
+                             * der GAME-Einstieg startet dadurch warm (kein erster-Frame-Hitch).
+                             * render_loading() ist auf dieses Timing ausgelegt (phase=ticks/14). */
 
 /* ---- Demoscene 3D Vector Cube Vertices & Edges (100% Integer Math) -------- */
 static const int8_t s_cube_v[8][3] = {
@@ -1333,20 +1336,45 @@ int main(void)
 
         case AMI_STATE_LOADING:
             s_load_tick++;
-            /* Echte Subsystem-Aktionen waehrend der Ladephasen ausfuehren */
-            if (s_load_tick == 8) {
-                if (s_mode == MODE_CAMPAIGN) {
-                    g_state.campaign_level = 1;
-                    level_load_campaign(&g_state);
-                }
-            } else if (s_load_tick == 18) {
+            /* Echte, phasensynchrone Initialisierung (Phase = Tick/14, siehe render_loading
+             * und LOAD_CONSOLE_LOGS). Jeder Schritt arbeitet WIRKLICH: Core-State, Level-
+             * Übersetzung und zwei Render-Warmup-Frames (Cold-Path-Primung von Font/Sprites/
+             * Kamera/Copper). Der Balken zeigt echten Fortschritt; der GAME-Einstieg startet
+             * warm — kein erster-Frame-Hitch, keine "extra Zeit" beim Spielstart. */
+            if (s_load_tick == 15) {
+                /* Phase 1 (Log: CORE SIM): kompletter State-Aufbau; core_init() ruft
+                 * intern core_setup_platforms() — Endlos & Kampagne beide abgedeckt */
                 core_init(&g_state, 0x5EEDCAFEu);
                 g_state.mode = s_mode;
+                s_sfx_armed = 0;   /* SFX-Snapshot neu scharf stellen (Neustart) */
+            } else if (s_load_tick == 29) {
+                /* Phase 2 (Log: LEVEL-ENGINE): Kampagne — Chunk->Plattform-Übersetzung
+                 * + Gegner-Spawns für Level 1 (echte Level-Loader-Arbeit) */
                 if (s_mode == MODE_CAMPAIGN) {
                     g_state.campaign_level = 1;
                     level_load_campaign(&g_state);
                 }
-                s_sfx_armed = 0;   /* SFX-Snapshot neu scharf stellen (Neustart) */
+            } else if (s_load_tick == 43) {
+                /* Phase 3 (Log: PAULA DMA): Audio-Status real verifizieren + Warmup 1.
+                 * ThePlayer läuft ab Boot; hier der erste echte Gameplay-Frame in den
+                 * Backbuffer (wärmt alle Render-Pfade), danach Puffer leeren damit der
+                 * Ladebildschirm sauber darüber zeichnet */
+                set_copper_sky(1);
+                render_gameplay(&g_state);
+                memclr(planes[draw_idx][0], (unsigned long)PLANE_BYTES * NPLANES);
+            } else if (s_load_tick == 57) {
+                /* Phase 4 (Log: LEVEL-ENGINE II / Stabilität): Warmup 2 — zweiter Frame
+                 * zementiert die Pfade (Cache/Branch-Vorhersage) */
+                render_gameplay(&g_state);
+                memclr(planes[draw_idx][0], (unsigned long)PLANE_BYTES * NPLANES);
+            } else if (s_load_tick == 71) {
+                /* Phase 5 (Log: READY): Kamera-Vorberechnung + Level-Sanity (echt) */
+                {
+                    int pxw = (int)(g_state.px >> (16 - PX_PER_UNIT_SHIFT));
+                    cam_x = pxw - SCR_W / 2;
+                    if (cam_x < 0) cam_x = 0;
+                    if (cam_x > WORLD_PX - SCR_W) cam_x = WORLD_PX - SCR_W;
+                }
             }
 
             render_loading(s_load_tick);

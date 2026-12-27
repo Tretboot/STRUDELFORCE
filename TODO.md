@@ -102,3 +102,22 @@ Vogel auf zwei Beinen (`ref/wug-test.png`): watschelt → bleibt stehen → rot 
 - [ ] Eigene Soundengine auf Amiga nutzen statt ThePlayer p61
 - [ ] Wug Emotionen / Farb-Vektoren & T2 Walker Port PC
 
+## 11. Konzept (späteres Level): Raumschiff-Section à la Solo Wing / R-Type
+> Angelegt 2026-12-27 nach Tretboot-Feedback: "Wenn wir was aus dem Solo Wing
+> portieren können so mit Raumschiff Fliegen machen wir das für ein späteres
+> Level, in Turrican gab es ja auch so eine R-Type Referenz, sowas dann einbauen."
+- **Quellen:** `G:\AgentHome\solo_wing_1990\SPEC-FLUGMODELL.md` (MIT — Vektor-
+  Flugmodell: pos/vel-Vektoren, orient(yaw/pitch), Antrieb entlang Orientierung,
+  Trägheit, Auto-Bank, Waypoint-Autopilot mit Flyby; Phase P2 = Vektor-Physik
+  ist die Blaupause) + `WC1_PCI_ANALYSE.md` (Mission→Taktik-Zweischichten-KI)
+  + Turrican-Vehikelsektionen als Referenz (`ref/turrican2_*.png`).
+- **Idee:** Spätes Kampagne-Level (z.B. Welt 4/5) mit Ship-Section: fester
+  Seitenscroller-Parcours IMMER als Raumschiff-Section inszeniert — R-Type-artige
+  Shooter-Phasen (Welle fegt durchs Bild, Boss-Treffer), Übergang Morph-Ball↔Ship.
+- **Technik:** fix16-Vektor-Physik im geteilten Kern (`game_logic.c`, additiv,
+  Oracle-Spiegelung!), 2.5D-Renderer nutzt bestehende Parallax-Ebenen; PC & Amiga
+  automatisch parity-fähig (Gesetz: Dual-Target).
+- **Reihenfolge:** NACH WC1-PCI-Gegner-KI (PORTING_CANDIDATES Item 1) und NACH
+  Ohrentest der SFX-Engine — beide liefern die Bausteine (KI + Sound) für die
+  Ship-Section.
+

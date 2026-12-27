@@ -45,7 +45,7 @@
 #define WAVE_BANK_WORDS    (WAVE_SQUARE_WORDS + WAVE_NOISE_WORDS)
 #define SFX_CHIP_BYTES     (WAVE_BANK_WORDS * 2u + 16u)  /* +align margin   */
 
-#define SQ_AMPLITUDE 100        /* square wave sample amplitude (+-100)     */
+#define SQ_AMPLITUDE 70         /* square wave sample amplitude (+-70, weicher als +-100) */
 #define NOISE_SEED   0x5EEDCAFEu /* fixed seed -> deterministic noise bank  */
 
 extern void *sys_alloc_chip(unsigned long bytes);
@@ -60,83 +60,86 @@ typedef struct {
     uint8_t         vol_pct; /* volume as % of calibrated reference (0-100) */
 } SfxSeg;
 
-/* ---- Period tables (PER = 1773446/Hz - 1; f = 3546893/(2*(PER+1))) -------- */
-/* fire spread: 1600 -> 900 Hz */
-static const uint16_t per_fire_spread[] = { 1107, 1538, 1969 };
-/* laser: 2500 -> 600 Hz */
-static const uint16_t per_fire_laser[]  = { 708, 1030, 1350, 1772, 2360, 2954 };
-/* bounce boing: 1200 -> 1800 -> 1200 -> 800 Hz */
-static const uint16_t per_fire_bounce[] = { 1476, 984, 1476, 2215 };
-/* jump: 400 -> 800 Hz */
-static const uint16_t per_jump[]        = { 4432, 3389, 2690, 2215 };
-/* explosion: 600 -> 100 Hz falling noise */
-static const uint16_t per_expl[]        = { 2954, 4432, 5910, 8866, 11822, 17733 };
-/* WUG charge: 200 -> 3000 Hz rising telegraph */
-static const uint16_t per_wug_charge[]  = { 8866, 7092, 5310, 4029, 3050, 2300,
-                                            1700, 1250, 920, 680, 590 };
-/* game over: 800 -> 150 Hz dirge */
-static const uint16_t per_gameover[]    = { 2215, 2954, 3545, 4432, 5910, 7092,
-                                            8866, 11822 };
+/* ---- Period tables (PER = 1773446/Hz - 1; f = 3546893/(2*(PER+1))) --------
+ * v2 (2026-12-27): musikalisch auf A-Moll-Pentatonik abgestimmt (Konsonanz
+ * gegenueber der Musik, kein "gequalter" wilder Sweep mehr):
+ * A3=220 C4=262 D4=294 E4=330 G4=392 A4=440 C5=523 D5=587 E5=659 G5=784
+ * A5=880 C6=1047 E6=1319 G6=1568 A6=1760 C7=2093 */
+/* fire spread: 659 -> 523 Hz (E5->C5, kurzer weicher Abfall) */
+static const uint16_t per_fire_spread[] = { 2690, 3390 };
+/* laser: 2093 -> 587 Hz (C7->D5, absteigender Sweep) */
+static const uint16_t per_fire_laser[]  = { 847, 1344, 2015, 3020 };
+/* bounce boing: E6->A6->E6 */
+static const uint16_t per_fire_bounce[] = { 1344, 1007, 1344 };
+/* jump: A4->D5->G5 aufsteigend */
+static const uint16_t per_jump[]        = { 4030, 3020, 2261 };
+/* explosion: fallender Noise 784->100 Hz */
+static const uint16_t per_expl[]        = { 2261, 3390, 5373, 8060, 12000 };
+/* WUG charge: 220->880 Hz aufsteigend (A3->A5) */
+static const uint16_t per_wug_charge[]  = { 8060, 6768, 6031, 5373, 4523, 4030,
+                                            3390, 3020, 2690, 2261, 2015 };
+/* game over: 784->150 Hz absteigend */
+static const uint16_t per_gameover[]    = { 2261, 2690, 3390, 4523, 6031, 8060 };
 
 /* ---- Effect definitions (segment chains) ---------------------------------- */
 #define SEG_SWEEP(wave, tbl, ticks, vol)   { tbl, 0, wave, ticks, vol }
 #define SEG_STATIC(wave, per, ticks, vol)  { 0, per, wave, ticks, vol }
 
 static const SfxSeg segs_fire_spread[] = {
-    SEG_SWEEP(0, per_fire_spread, 3, 55)
+    SEG_SWEEP(0, per_fire_spread, 2, 45)
 };
 static const SfxSeg segs_fire_laser[] = {
-    SEG_SWEEP(0, per_fire_laser, 6, 65)
+    SEG_SWEEP(0, per_fire_laser, 4, 50)
 };
 static const SfxSeg segs_fire_bounce[] = {
-    SEG_SWEEP(0, per_fire_bounce, 4, 55)
+    SEG_SWEEP(0, per_fire_bounce, 3, 45)
 };
 static const SfxSeg segs_jump[] = {
-    SEG_SWEEP(0, per_jump, 4, 50)
+    SEG_SWEEP(0, per_jump, 3, 40)
 };
 static const SfxSeg segs_hit[] = {
-    SEG_STATIC(1, 300, 2, 70)     /* bright noise hiss (~11.8 kHz rate) */
+    SEG_STATIC(1, 400, 2, 55)     /* heller Noise-Hiss (~8.9 kHz Rate) */
 };
 static const SfxSeg segs_hit_tank[] = {
-    SEG_STATIC(1, 700, 4, 85)     /* dark noise (~5 kHz rate)           */
+    SEG_STATIC(1, 900, 3, 65)     /* dunkler Noise (~3.9 kHz Rate)     */
 };
 static const SfxSeg segs_explosion[] = {
-    SEG_SWEEP(1, per_expl, 6, 90)
+    SEG_SWEEP(1, per_expl, 5, 70)
 };
 static const SfxSeg segs_crystal[] = {
-    SEG_STATIC(0, 1130, 2, 45),   /* 1568 Hz (G6) */
-    SEG_STATIC(0, 846,  3, 45)    /* 2093 Hz (C7) */
+    SEG_STATIC(0, 1130, 2, 40),   /* 1568 Hz (G6) */
+    SEG_STATIC(0, 847,  3, 32)    /* 2093 Hz (C7) - Decay */
 };
 static const SfxSeg segs_pickup[] = {
-    SEG_STATIC(0, 3389, 2, 50),   /* 523 Hz (C5)  */
-    SEG_STATIC(0, 2690, 2, 50),   /* 659 Hz (E5)  */
-    SEG_STATIC(0, 2261, 3, 50)    /* 784 Hz (G5)  */
+    SEG_STATIC(0, 3390, 2, 40),   /* 523 Hz (C5)  */
+    SEG_STATIC(0, 2690, 2, 36),   /* 659 Hz (E5)  */
+    SEG_STATIC(0, 2261, 3, 32)    /* 784 Hz (G5) - Decay */
 };
 static const SfxSeg segs_chest[] = {
-    SEG_STATIC(0, 4523, 3, 60),   /* 392 Hz (G4) */
-    SEG_STATIC(0, 3389, 3, 60),   /* 523 Hz     */
-    SEG_STATIC(0, 2690, 3, 60),   /* 659 Hz     */
-    SEG_STATIC(0, 2261, 5, 60)    /* 784 Hz     */
+    SEG_STATIC(0, 4523, 3, 45),   /* 392 Hz (G4) */
+    SEG_STATIC(0, 3390, 3, 42),   /* 523 Hz     */
+    SEG_STATIC(0, 2690, 3, 40),   /* 659 Hz     */
+    SEG_STATIC(0, 2261, 5, 38)    /* 784 Hz - Decay */
 };
 static const SfxSeg segs_wug_charge[] = {
-    SEG_SWEEP(0, per_wug_charge, 11, 60)
+    SEG_SWEEP(0, per_wug_charge, 11, 50)
 };
 static const SfxSeg segs_gameover[] = {
-    SEG_SWEEP(0, per_gameover, 8, 70)
+    SEG_SWEEP(0, per_gameover, 6, 55)
 };
 static const SfxSeg segs_victory[] = {
-    SEG_STATIC(0, 4523, 3, 60),
-    SEG_STATIC(0, 3389, 3, 60),
-    SEG_STATIC(0, 2690, 3, 60),
-    SEG_STATIC(0, 2261, 3, 60),
-    SEG_STATIC(0, 2261, 8, 60)    /* long final note */
+    SEG_STATIC(0, 4523, 3, 45),
+    SEG_STATIC(0, 3390, 3, 42),
+    SEG_STATIC(0, 2690, 3, 40),
+    SEG_STATIC(0, 2261, 3, 38),
+    SEG_STATIC(0, 2261, 7, 35)    /* lange finale Note */
 };
 static const SfxSeg segs_menu_move[] = {
-    SEG_STATIC(0, 1476, 1, 35)    /* 1200 Hz blip */
+    SEG_STATIC(0, 1130, 1, 30)    /* 1568 Hz (G6) Blip */
 };
 static const SfxSeg segs_menu_ok[] = {
-    SEG_STATIC(0, 1772, 1, 45),   /* 1000 Hz */
-    SEG_STATIC(0, 1107, 2, 45)    /* 1600 Hz */
+    SEG_STATIC(0, 1344, 1, 35),   /* 1319 Hz (E6) */
+    SEG_STATIC(0, 847,  2, 30)    /* 2093 Hz (C7) */
 };
 
 typedef struct { const SfxSeg *segs; uint8_t nsegs; } SfxDef;
@@ -209,9 +212,9 @@ static void sfx_gen_waves(void)
     for (i = 0; i < WAVE_NOISE_WORDS; i++) {
         int16_t hi, lo;
         lcg = lcg * 1103515245u + 12345u;
-        hi = (int16_t)((int)((lcg >> 16) % 161u) - 80);   /* -80..+80 */
+        hi = (int16_t)((int)((lcg >> 16) % 121u) - 60);   /* -60..+60 (weicher) */
         lcg = lcg * 1103515245u + 12345u;
-        lo = (int16_t)((int)((lcg >> 16) % 161u) - 80);
+        lo = (int16_t)((int)((lcg >> 16) % 121u) - 60);
         s_chip[WAVE_SQUARE_WORDS + i] =
             (uint16_t)(((uint16_t)hi << 8) | ((uint16_t)lo & 0xFF));
     }
