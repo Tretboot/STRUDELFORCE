@@ -30,6 +30,9 @@ Stand: `amiga/` baut (`make -C amiga` → `amiga/out/a.exe`, 57 KB). `tools/buil
 - [ ] Alt-Code **löschen/archivieren**: `src/amiga_hw.c`, `core_sim_sf.c`, `voxel_render.c`, `biomes.c`, `livecode_ui_sf.c`, `sf_interfaces.h`, `main_pc.c` (Schwarm-Kern; falsche Register, Typ-Konflikt mit `strudelforce.h`). Vorher prüfen, was `test_suite`/`Makefile` noch referenziert.
 - [ ] `src/amiga_music.c` (INCBIN-Länge nicht konstant) fixen **oder** ersetzen; Musik auf dem Amiga: TFMX-Streaming (`tfmx_player.c` kompiliert unter m68k) oder P61 (Player liegt im Bartman-Template). Aktuell enthält die ADF `music/` (178 KB), das Programm nutzt sie noch nicht.
 - [ ] M68K-Audio-SFX (Paula-Kanal 3, Chip-RAM-Samples), 7-kHz-Filter (CIA-A `$BFE001` Bit 1) beim Great-Bath-Truhen-Tribute.
+  - [x] **SFX-Engine gebaut (2026-12-27):** `amiga/sfx.c`/`sfx.h` — Kanal 3 (`AUD3BASE=$DFF0D0`, HRM 3rd ed. App. A/B/C verifiziert via NanoMig-HRM-Suite + ThePlayer-Binärsweep), DMA-Wellen-Loop aus Chip-RAM-Bank (Quadrat + deterministischer Noise via LCG), 15 Effekte (Feuer je Waffe, Sprung, Hit, Explosion, Kristall, Pickup, Truhe, WUG-Charge-Telegraph, GameOver, Sieg, Menü-Blips). Volumen-Selbstkalibrierung aus ThePlayer's aktiven Kanälen (VOL-Register lesbar), Stummschaltung über DMACON-Bit 3 (Semantik zu 100% bekannt). Events: Input-Kanten + State-Deltas + WUG-charge-Flanken — liest `g_state` nie schreibend (Determinismus/Gesetz 1 unberührt). Build: `make -C amiga` grün, ADF neu gebaut, RetroArch-Boot-Smoke-Test ok.
+  - [ ] **Emulator-Audio-Test ausstehend** (RetroArch/WinUAE): Lautstärke/Channel-3-Konflikt mit ThePlayer (falls testmod.p61 4 Kanäle nutzt) hören; bei inverser Volumen-Skala `SFX_VOL_INVERTED=1` in sfx.c.
+  - [ ] 7-kHz-Filter + Great-Bath-Tribute ausstehend.
 - [ ] Chip-RAM-Budget dokumentieren (aktuell 2×5×10 KB Bitplanes + Copper); Ziel: 512 KB A500.
 - [ ] CI-Amiga-Job **verifizieren**: `build.yml` holt die Toolchain aus der `.vsix` von `BartmanAbyss/vscode-amiga-debug` (Asset-Name/Linux-Pfad ungeprüft!). Beim ersten Lauf Log prüfen; ggf. `--repo` auf den Architect-Fork ändern oder Toolchain als Release-Asset ins eigene Repo legen.
 
@@ -47,7 +50,7 @@ Vogel auf zwei Beinen (`ref/wug-test.png`): watschelt → bleibt stehen → rot 
 - [x] Sprites (2.), Laser-Effekt (4.), Audio-Telegraph (Charge-Ton) & Fire-SFX.
 - [x] **Amiga-Integration:** `render_story()` mit THE WUG Star Wars Crawl in `amiga/main.c`.
 - [x] **WUG Sprites:** 2-Frame-Sprites in `sprite_data.h` (WADDLE/FIRE), Dispatcher in `amiga/main.c` eingebunden. Fallback: `draw_enemy_wug()` im PC-Port nutzt Voxel-Optik.
-- [ ] **Amiga-Sound:** ThePlayer 6.1a ist implementiert, aber `#embed` Directiven funktionieren nur mit Bartman VS Code Extension, nicht mit GCC direkt. Als Workaround müsste `INCBIN` verwendet werden oder auf vereinfachte Audio (Single-PWM-Sweep für Laser) ausweichen.
+- [ ] **Amiga-Sound:** ~~ThePlayer 6.1a ist implementiert, aber `#embed` Directiven funktionieren nur mit Bartman VS Code Extension, nicht mit GCC direkt.~~ **Update 2026-12-27:** Veraltet — die Bartman-Toolchain ist GCC **15.1**, die `#embed` voll unterstützt (lokal kompiliert verifiziert); CI (build.yml) nutzt dieselbe Toolchain aus der `.vsix`. Kein Generator/INCBIN-Ersatz nötig. WUG-Feuer-SFX inzwischen per eigener SFX-Engine (TODO §1) gelöst.
 
 ## 4. P0 — Waffen-Sprites & Effekte überarbeiten
 - [ ] Pellet, Bounce 2.0, Laser (Breite nach Waffenlevel `sf_laser_widths`), Spread, Halt-Strahl: je eigene Optik, Muzzle-Flash, Einschlag, Explosionen, Funken/Partikel.

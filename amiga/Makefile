@@ -11,7 +11,7 @@ endif
 
 VPATH = support ../src
 
-c_sources := main.c sys.c rt.c gcc8_c_support.c game_logic.c level_engine.c
+c_sources := main.c sys.c rt.c gcc8_c_support.c game_logic.c level_engine.c sfx.c
 c_objects := $(addprefix obj/,$(patsubst %.c,%.o,$(c_sources)))
 s_sources := support/gcc8_a_support.s
 s_objects := $(addprefix obj/,$(patsubst %.s,%.o,$(notdir $(s_sources))))

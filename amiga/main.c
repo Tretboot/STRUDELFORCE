@@ -17,6 +17,7 @@
 #include "strudelforce.h"
 #include "retro_font.h"
 #include "sprite_data.h"
+#include "sfx.h"
 
 extern void  memclr(void *dest, unsigned long len);
 extern void *memcpy(void *dest, const void *src, unsigned long len);
@@ -1126,6 +1127,81 @@ static uint16_t read_input(void)
 static GameState g_state;
 static int       s_running = 1;
 
+/* ---- SFX-Event-Erkennung (nur Amiga-Seite; liest g_state, schreibt nie) ----
+ * Determinismus-Garantie (Gesetz 1): die Funktion ist reine Beobachtung -
+ * Simulation und RNG bleiben bit-identisch, SFX oder nicht.
+ * Quellen: Input-Kanten (Feuer/Sprung), State-Deltas (HP/Score/XP/Lives/
+ * chest_opened/level), WUG-Charge-Flanken pro Gegner-Slot, Spiel-Ende. */
+static uint8_t s_sfx_armed;   /* Snapshot erst beim ersten GAME-Frame setzen */
+
+static void sfx_poll_game(uint16_t trig)
+{
+    static uint16_t prev_hp;
+    static uint32_t prev_score;
+    static uint16_t prev_xp;
+    static uint8_t  prev_lives;
+    static uint8_t  prev_level;
+    static uint8_t  prev_chest;
+    static uint8_t  prev_state;
+    static uint8_t  wug_charge_seen[MAX_ENEMIES];
+    int i;
+
+    if (!s_sfx_armed) {
+        /* Erster Frame nach core_init: Snapshot ohne SFX setzen
+         * (verhindert Fehlausloeser wie level 1 > 0 am Spielanfang) */
+        s_sfx_armed = 1;
+        prev_hp    = g_state.hp;
+        prev_score = g_state.score;
+        prev_xp    = g_state.xp;
+        prev_lives = g_state.lives;
+        prev_level = g_state.level;
+        prev_chest = g_state.chest_opened;
+        prev_state = g_state.state;
+        for (i = 0; i < MAX_ENEMIES; i++) wug_charge_seen[i] = 0;
+        return;
+    }
+
+    /* Feuer: Sound waehlt die aktuelle Waffe */
+    if (trig & INPUT_FIRE) {
+        if (g_state.weapon == WEAPON_LASER)       sfx_play(SFX_FIRE_LASER);
+        else if (g_state.weapon == WEAPON_BOUNCE) sfx_play(SFX_FIRE_BOUNCE);
+        else                                      sfx_play(SFX_FIRE_SPREAD);
+    }
+    /* Sprung nur wenn taetsaechlich am Boden */
+    if ((trig & INPUT_JUMP) && g_state.on_ground) sfx_play(SFX_JUMP);
+
+    if (g_state.hp    < prev_hp)    sfx_play(SFX_HIT);
+    if (g_state.score > prev_score) sfx_play(SFX_EXPLOSION);
+    if (g_state.xp    > prev_xp)    sfx_play(SFX_CRYSTAL);
+    if (g_state.level > prev_level) sfx_play(SFX_PICKUP);
+    if (g_state.lives < prev_lives) sfx_play(SFX_HIT_TANK);
+    if (g_state.chest_opened && !prev_chest) sfx_play(SFX_CHEST);
+
+    /* WUG-Lade-Telegraph: Rising-Sweep bei Eintritt in WUG_ST_CHARGE */
+    for (i = 0; i < MAX_ENEMIES; i++) {
+        uint8_t charging = 0;
+        if (g_state.enemies[i].active &&
+            g_state.enemies[i].kind == ENEMY_WUG &&
+            g_state.enemies[i].state == WUG_ST_CHARGE) charging = 1;
+        if (charging && !wug_charge_seen[i]) sfx_play(SFX_WUG_CHARGE);
+        wug_charge_seen[i] = charging;
+    }
+
+    /* Spiel-Ende (einmalig pro Zustandswechsel) */
+    if (g_state.state == STATE_GAMEOVER && prev_state != STATE_GAMEOVER)
+        sfx_play(SFX_GAMEOVER);
+    if (g_state.state == STATE_VICTORY && prev_state != STATE_VICTORY)
+        sfx_play(SFX_VICTORY);
+
+    prev_hp    = g_state.hp;
+    prev_score = g_state.score;
+    prev_xp    = g_state.xp;
+    prev_lives = g_state.lives;
+    prev_level = g_state.level;
+    prev_chest = g_state.chest_opened;
+    prev_state = g_state.state;
+}
+
 int main(void)
 {
     int i, front = 0;
@@ -1175,6 +1251,9 @@ int main(void)
         s_p61_active = 1;
     }
 
+    /* Paula-SFX-Engine (Kanal 3): Wellen-Bank in Chip-RAM generieren */
+    sfx_init();
+
     tod_start();
     while (s_running) {
         uint16_t in = read_input();
@@ -1202,9 +1281,10 @@ int main(void)
                 s_running = 0;
                 break;
             }
-            if (trig & INPUT_JUMP)  s_menu_sel = (s_menu_sel + 3) % 4;
-            if (trig & INPUT_MORPH) s_menu_sel = (s_menu_sel + 1) % 4;
+            if (trig & INPUT_JUMP)  { s_menu_sel = (s_menu_sel + 3) % 4; sfx_play(SFX_MENU_MOVE); }
+            if (trig & INPUT_MORPH) { s_menu_sel = (s_menu_sel + 1) % 4; sfx_play(SFX_MENU_MOVE); }
             if (trig & INPUT_FIRE) {
+                sfx_play(SFX_MENU_OK);
                 switch (s_menu_sel) {
                 case 0: /* Kampagne */
                     s_mode = MODE_CAMPAIGN;
@@ -1266,6 +1346,7 @@ int main(void)
                     g_state.campaign_level = 1;
                     level_load_campaign(&g_state);
                 }
+                s_sfx_armed = 0;   /* SFX-Snapshot neu scharf stellen (Neustart) */
             }
 
             render_loading(s_load_tick);
@@ -1312,6 +1393,7 @@ int main(void)
                 break;
             }
             { int k; for (k = 0; k < s_dt; k++) core_tick(&g_state, in); }
+            sfx_poll_game(trig);
 
             px = (int)(g_state.px >> (16 - PX_PER_UNIT_SHIFT));
             cam_x = px - SCR_W / 2;
@@ -1332,6 +1414,7 @@ int main(void)
         sys_waitvbl();
         s_dt = tod_frames_elapsed();
         if (s_p61_active) { int k; for (k = 0; k < s_dt; k++) p61_music(); }
+        { int k; for (k = 0; k < s_dt; k++) sfx_tick(); }  /* SFX laeuft auch ohne Musik (Menue!) */
 
         front = draw_idx;
         set_front(front);
@@ -1339,6 +1422,7 @@ int main(void)
     }
 
     /* Paula DMA & Audio beenden */
+    sfx_shutdown();
     if (s_p61_active) p61_end();
 
     REG16(R_DMACON) = 0x078F;                 /* Bitplane, Copper, Paula aus   */
