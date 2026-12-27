@@ -10,8 +10,10 @@ Kuratierter, sparsamer Amiga & PC Soundtrack (v0.3.1):
   5. Software Manager: Titel (22 Subsongs - fuer Kampagne Level 5, Credits & Bonus)
    7. Ocean Loader (Legendary Loading / Demoscene MOD)
   8. 3 Amiga Cracktro Mini-MODs: Intro 45, Intro 31, Intro 75
+  9. Magnetic Fields 2 - Mix (Jean-Michel Jarre, Scope/Basil Fawlty 1990)
+ 10. Oldfield Goes C64 (Mike-Oldfield-Tribute, Corwin//Trideja)
 
-Total Audio-Budget: ~395 KB -> 100% Amiga Floppy- & PC-Paritaet!
+Total Audio-Budget: ~375 KB -> 100% Amiga Floppy- & PC-Paritaet!
 """
 import os
 import sys
@@ -39,6 +41,8 @@ TRACKS = [
     ("MOD_INTRO45",       "mod",  "MOD/Intro Number 45.mod"),
     ("MOD_INTRO31",       "mod",  "MOD/Intro Number 31.mod"),
     ("MOD_INTRO75",       "mod",  "MOD/Intro Number 75.mod"),
+    ("MOD_MAGFIELDS2",    "mod",  "MOD/Magnetic Fields 2 (Mix).mod"),
+    ("MOD_OLDFIELDC64",   "mod",  "MOD/Oldfield C64.mod"),
 ]
 
 NAMES = {
@@ -54,6 +58,8 @@ NAMES = {
     "MOD_INTRO45":       "Intro Number 45 (Cracktro MOD)",
     "MOD_INTRO31":       "Intro Number 31 (Cracktro MOD)",
     "MOD_INTRO75":       "Intro Number 75 (Cracktro MOD)",
+    "MOD_MAGFIELDS2":    "Magnetic Fields 2 - Mix (Jean-Michel Jarre)",
+    "MOD_OLDFIELDC64":   "Oldfield Goes C64 (Mike Oldfield)",
 }
 
 def main():

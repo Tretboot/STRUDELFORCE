@@ -207,6 +207,48 @@ static void test_mod_playback(void) {
     CHECK(mod2.loaded == 1 && mod2.nch == 4, "MOD 4-Kanal geladen");
     mod_player_start(&mod2, GAME_AUDIO_RATE);
     CHECK(mod2.playing == 1, "Ocean Loader MOD gestartet");
+
+    ModPlayer mod3;
+    mod_player_init(&mod3);
+    CHECK(mod_player_load_mem(&mod3, EMB_MOD_MAGFIELDS2, EMB_MOD_MAGFIELDS2_LEN),
+          "Magnetic Fields 2 (Jarre) MOD mem load");
+    CHECK(mod3.loaded == 1 && mod3.nch == 4, "Magnetic Fields 2: 4-Kanal geladen");
+    mod_player_start(&mod3, GAME_AUDIO_RATE);
+    CHECK(mod3.playing == 1, "Magnetic Fields 2 MOD gestartet");
+    {
+        int p3 = 0;
+        for (i = 0; i < 50; i++) {
+            int k;
+            mod_player_render(&mod3, buf, GAME_AUDIO_SAMPLES_PER_TICK);
+            for (k = 0; k < GAME_AUDIO_SAMPLES_PER_TICK; k++) {
+                int val = abs(buf[k]);
+                if (val > p3) p3 = val;
+            }
+        }
+        printf("  Magnetic Fields 2 Peak Amplitude ueber 50 Ticks: %d\n", p3);
+        CHECK(p3 > 500, "Magnetic Fields 2 generiert echtes Audio (Peak > 500)");
+    }
+
+    ModPlayer mod4;
+    mod_player_init(&mod4);
+    CHECK(mod_player_load_mem(&mod4, EMB_MOD_OLDFIELDC64, EMB_MOD_OLDFIELDC64_LEN),
+          "Oldfield Goes C64 MOD mem load");
+    CHECK(mod4.loaded == 1 && mod4.nch == 4, "Oldfield Goes C64: 4-Kanal geladen");
+    mod_player_start(&mod4, GAME_AUDIO_RATE);
+    CHECK(mod4.playing == 1, "Oldfield Goes C64 MOD gestartet");
+    {
+        int p4 = 0;
+        for (i = 0; i < 50; i++) {
+            int k;
+            mod_player_render(&mod4, buf, GAME_AUDIO_SAMPLES_PER_TICK);
+            for (k = 0; k < GAME_AUDIO_SAMPLES_PER_TICK; k++) {
+                int val = abs(buf[k]);
+                if (val > p4) p4 = val;
+            }
+        }
+        printf("  Oldfield Goes C64 Peak Amplitude ueber 50 Ticks: %d\n", p4);
+        CHECK(p4 > 500, "Oldfield Goes C64 generiert echtes Audio (Peak > 500)");
+    }
 }
 
 static void test_level_engine(void) {

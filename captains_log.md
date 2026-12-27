@@ -926,3 +926,26 @@ ef/different style of wugs.png implementiert:
 - Neu committet: `src/sid_player.c/h`, `src/sid_hashtest.c`, `src/sid_rendertest.c`, `tools/sid_oracle.py` (war alles nur Working-Tree!) + Makefile, build_msvc.bat, gen_sources.py, captains_log.md, TODO.md.
 - Für konsistenten Build mitkommitet (Working-Tree-Zustand der v0.3.2-Audio-Kurierung): `src/gui_main.c`, `src/embedded_music.h`, `src/test_suite.c`, `tools/generators/gen_embedded_music.py`.
 - SID-Quelldateien (`SID/`, `ref/*.sid`) bleiben local-only laut .gitignore (lizenzierte C64-Tracks; Embedded-Versionen liegen in `embedded_music.h`).
+
+## 2026-12-27 (20:55) – Cline: 2 Jukebox-MODs eingebaut — Magnetic Fields 2 (Jarre) + Oldfield Goes C64
+
+**Auftrag:** "magnetic fields 2 (mix).mod" (Jean-Michel Jarre) und "oldfield c64.mod" (Mike-Oldfield-Tribute) aus `archive/audio_legacy/MOD/Pop Songs/- Dance and Pop/1980s/...` in den Soundtrack einbauen.
+
+### Umsetzung (etablierte Generator-Pipeline, Regel 5)
+- Kopie nach `MOD/` (gitignored/local-only wie die anderen lizenzierten Tracks): `MOD/Magnetic Fields 2 (Mix).mod` (69.450 B), `MOD/Oldfield C64.mod` (62.760 B).
+- `tools/generators/gen_embedded_music.py`: TRACKS+NAMES um `MOD_MAGFIELDS2`/`MOD_OLDFIELDC64` erweitert; `src/embedded_music.h` NEU generiert: 14 Tracks, **384.183 B** total (vorher 251.973 B).
+- `src/gui_main.c`: `EMBEDDED_TRACKS[]` um 2 Einträge erweitert (Indices 9/10, `is_mod=1`, ohne .sam-Daten). Jukebox-Rotation (`s_music_rng % EMBEDDED_TRACK_COUNT`) und Explorer-ROM-Liste sind COUNT-basiert → beide Tracks automatic drin, keine weiteren Wiring-Änderungen nötig.
+- `src/test_suite.c`: `test_mod_playback()` prüft jetzt beide neuen MODs (mem-load, 4-Kanal, Start, 50-Tick-Peak > 500) → +8 Checks (44 → 52).
+
+### Verifikation (alle 2026-12-27, MSVC BuildTools /O2)
+- Vorab-Analyse (Python) gegen die `mod_player_load_mem`-Logik: beide Dateien sind valide `M.K.`-MODs (4-Kanal), songlen 54 bzw. 19, Pattern- + Sample-Daten enden exakt auf Dateiende (69.450 / 62.760 B), Notes ab Zeile 0 → echtes Audio ab Tick 1 erwartet.
+- `build_msvc.bat`: **3/3 EXE** gebaut (strudelforce.exe, strudelforce_game.exe, test_suite.exe), keine neuen Warnings (nur die bekannten C4005-Makro-Redefinitionen).
+- `test_suite.exe`: **52 PASS / 0 FAIL**. Peaks über 50 Ticks: Magnetic Fields 2 = **6144**, Oldfield Goes C64 = **5280** (Intro 31 = 19311 unverändert).
+- `verify_core_sim.py`: **grün** (determinism_check=OK, score=43300/kills=245/bounces=47833 unverändert — der Musik-Pfad berührt core_sim nicht).
+
+### Hinweis Amiga
+- Die Amiga-Musik bleibt ThePlayer 6.1a (`testmod.p61`); das P61A-Format ist undokumentiert (AMIGA_AUDIO_FINDINGS §6) und es existiert kein MOD→P61A-Konverter → diese 2 MODs sind **PC-seitig** eingebaut. Eine Amiga-Integration würde die eigene Paula-Soundengine erfordern (TODO §10 "Eigene Soundengine statt ThePlayer").
+
+### Commit-Scope
+- `tools/generators/gen_embedded_music.py`, `src/embedded_music.h`, `src/gui_main.c`, `src/test_suite.c`, `captains_log.md`.
+- `MOD/*.mod` bleibt local-only (.gitignore); die Embedded-Arrays in `embedded_music.h` tragen die Audiodaten ins Repo (gleiches Muster wie Ocean Loader / Intro-MODs / SID-Tracks).

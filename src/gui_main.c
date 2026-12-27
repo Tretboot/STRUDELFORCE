@@ -1227,6 +1227,8 @@ static const EmbeddedTrack EMBEDDED_TRACKS[] = {
     { EMB_MOD_INTRO45_NAME,       EMB_MOD_INTRO45,       sizeof(EMB_MOD_INTRO45),       NULL,                 0,                            1 }, /* 7: Intro 45 Cracktro (MOD) */
     { EMB_MOD_INTRO31_NAME,       EMB_MOD_INTRO31,       sizeof(EMB_MOD_INTRO31),       NULL,                 0,                            1 }, /* 8: Intro 31 Cracktro (MOD) */
     { EMB_MOD_INTRO75_NAME,       EMB_MOD_INTRO75,       sizeof(EMB_MOD_INTRO75),       NULL,                 0,                            1 }, /* 9: Intro 75 Cracktro (MOD) */
+    { EMB_MOD_MAGFIELDS2_NAME,    EMB_MOD_MAGFIELDS2,    sizeof(EMB_MOD_MAGFIELDS2),    NULL,                 0,                            1 }, /* Magnetic Fields 2 - Mix (Jean-Michel Jarre MOD) */
+    { EMB_MOD_OLDFIELDC64_NAME,   EMB_MOD_OLDFIELDC64,   sizeof(EMB_MOD_OLDFIELDC64),   NULL,                 0,                            1 }, /* Oldfield Goes C64 (Mike Oldfield MOD) */
 };
 #define TRACK_IDX_OCEAN_LOADER 5
 #define TRACK_IDX_INTRO45      6
