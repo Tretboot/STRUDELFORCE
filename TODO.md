@@ -2,6 +2,9 @@
 
 > Legende: `[ ]` offen · `[~]` begonnen · `[x]` erledigt. Gesetze & Architektur: `AGENTS.md`, `PROJECT_BIBLE.md`.
 > Historie: `captains_log.md`, `docs/todo_smith.md`. Handoff-/Kiwi-Altlasten: `docs/kiwi/`, `tools/kiwi/`.
+> **Neu 2026-12-27:** `docs/AMIGA_AUDIO_FINDINGS.md` (Paula-Register-MapHRM-verifiziert, ThePlayer-
+> Analyse, Toolchain-Fakten, SFX-Engine-Design, Ohren-Test-Checkliste) & `docs/PORTING_CANDIDATES.md`
+> (Solo Wing 1990 MIT + SGC-Command AGPL-Konzepte + rustel-Methodik → 8 priorisierte Port-Items).
 
 ## 0. Projekt-Konventionen (neu)
 - **Temporäres gehört nach `tmp/`** (gitignored): Frame-Dumps (`strudelforce.exe --dump` schreibt jetzt nach `tmp/dump/`), `.obj` (`build_msvc.bat` → `tmp/obj/`), Scratch. Nie im Root.
