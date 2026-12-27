@@ -1,6 +1,6 @@
 use_gui=no
-kickstart_rom_file=F:\AgentHome\STRUDELFORCE_Master\Kickstart\kick34005.A500
-floppy0=F:\AgentHome\STRUDELFORCE_Master\strudelforce.adf
+kickstart_rom_file=G:\AgentHome\STRUDELFORCE_MASTER\Kickstart\kick34005.A500
+floppy0=G:\AgentHome\STRUDELFORCE_MASTER\strudelforce.adf
 
 # Authentische Amiga 500 Hardware-Laufwerksgeraeusche & 100% PAL-Speed
 floppy_speed=100

@@ -75,6 +75,8 @@ build_out.txt
 # --- Aufgeraeumt 2026-10-29: Testausgaben, Zwischenprodukte, Referenzen ---
 # Alles Temporaere (Frame-Dumps --dump, .obj, Scratch) gehoert nach tmp/
 tmp/
+# Emulator-Capture-Laeufe (tools/emu_capture Harness)
+captures/
 scratch*/
 *.ppm
 *.bmp
