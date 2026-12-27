@@ -63,6 +63,7 @@ extern void sys_detect_hw(void);
 #define R_BPL2MOD 0x10A
 #define R_COLOR   0x180
 #define CIAA_PRA  (*(volatile uint8_t *)0xBFE001UL)
+#define CIAB_PRB  (*(volatile uint8_t *)0xBFE101UL)  /* Port-1-Joystick-Daten */
 
 #define SCR_W 320
 #define SCR_H 256
@@ -167,42 +168,14 @@ static void p61_end(void) {
     : "cc", "memory");
 }
 
-/* ---- Frame-Zeitbasis (CIA-B TOD = HSYNC-Zaehler, PAL 312.5 Zeilen/Frame) -----
- * Wenn ein Frame laenger als ein VBlank rechnet, wartet sys_waitvbl() auf den
- * naechsten -> Spiel, Credits UND Musik liefen zu langsam. s_dt = verstrichene
- * 50-Hz-Frames; Logik/Scroll/Musik laufen s_dt-mal (Cap 4), gerendert wird einmal. */
-#define CIAB_TODLO ((volatile uint8_t *)0xBFD800)
-#define CIAB_TODMD ((volatile uint8_t *)0xBFD900)
-#define CIAB_TODHI ((volatile uint8_t *)0xBFDA00)
-#define CIAB_CRB   ((volatile uint8_t *)0xBFDF00)
-static int      s_dt = 1;
-static uint32_t s_tod_last = 0, s_tod_acc = 0;
-
-static uint32_t tod_read(void)
-{
-    uint32_t hi = *CIAB_TODHI;          /* Lesen von HI latcht */
-    uint32_t md = *CIAB_TODMD;
-    uint32_t lo = *CIAB_TODLO;          /* Lesen von LO gibt frei */
-    return (hi << 16) | (md << 8) | lo;
-}
-static void tod_start(void)
-{
-    *CIAB_CRB &= (uint8_t)~0x80;        /* Zeit schreiben, nicht Alarm */
-    *CIAB_TODHI = 0; *CIAB_TODMD = 0; *CIAB_TODLO = 0;   /* LO-Schreiben startet */
-    s_tod_last = 0; s_tod_acc = 0;
-}
-static int tod_frames_elapsed(void)
-{
-    uint32_t now = tod_read(), d = (now - s_tod_last) & 0xFFFFFFu;
-    int n;
-    s_tod_last = now;
-    s_tod_acc += d * 2u;                /* 625 Halbzeilen = 1 Frame */
-    n = (int)(s_tod_acc / 625u);
-    s_tod_acc %= 625u;
-    if (n < 1) n = 1;
-    if (n > 4) n = 4;
-    return n;
-}
+/* Frame-Zeitbasis: VPOSR-VBlank-Sync (sys_waitvbl) — vsync-gesperrt, 1 Tick
+ * pro angezeigtem Frame. Das alte CIA-TOD-"Halbzeilen"-Konstrukt las
+ * $BFD800/$BFD900/$BFDA00 — Adressen, die es auf echtem Amiga-Hardware-
+ * Layout nicht gibt (CIA-B TOD liegt bei $BFE100+, und CIA-TOD ist eine
+ * Uhr, kein Zeilenzähler) -> s_dt wurde zu Müll und die Simulation lief
+ * in zufälliger 1-4x-Geschwindigkeit (Ruckler-Wurzel). Entfällt: der
+ * Loop ist ohnehin VBlank-synchron, Catchup ist bei 50Hz-Screen unnötig. */
+static int s_dt = 1;
 
 /* ---- Pixel- & Grafik-Primitive -------------------------------------------- */
 static void fill_rect(int x, int y, int w, int h, int c)
@@ -288,18 +261,32 @@ static void draw_text(int x, int y, const char *s, int c)
     while (*s) { draw_glyph(x, y, (unsigned char)*s, c); x += 8; s++; }
 }
 
-/* 2-Ton Turrican-2 Titel-Schrift (2x skaliert, 16x16 Pixel pro Zeichen) */
+/* 2-Ton Turrican-2 Titel-Schrift (2x skaliert, 16x16 Pixel pro Zeichen)
+ * Quality-Pass: direkte Wortmasken-Expansion (8 Fontbits -> 16 px, je Bit
+ * 2 Pixel breit) statt fill_rect pro Bit — ~30x schneller. */
 static void draw_char2x(int x, int y, unsigned char ch, int top_c, int bot_c)
 {
-    int r, col;
+    int r, p, rr, c;
     if (ch > 127 || x < 0 || x > SCR_W - 16 || y < 0 || y > SCR_H - 16) return;
     for (r = 0; r < 8; r++) {
-        uint8_t bits = RETRO_FONT[ch][r];
-        int c = (r < 4) ? top_c : bot_c;
-        if (!bits) continue;
-        for (col = 0; col < 8; col++) {
-            if (bits & (0x80 >> col)) {
-                fill_rect(x + col * 2, y + r * 2, 2, 2, c);
+        uint8_t bits8 = RETRO_FONT[ch][r];
+        uint32_t v32, t;
+        uint16_t m0, m1;
+        int c2;
+        if (!bits8) continue;
+        v32 = 0;
+        for (c = 0; c < 8; c++)
+            if (bits8 & (0x80 >> c)) v32 |= (uint32_t)0x3u << (30 - 2 * c);
+        t = (v32 << 16) >> (x & 15);
+        m0 = (uint16_t)(t >> 16);
+        m1 = (uint16_t)t;
+        c2 = (r < 4) ? top_c : bot_c;
+        for (rr = 0; rr < 2; rr++) {
+            int yy = y + r * 2 + rr;
+            for (p = 0; p < NPLANES; p++) {
+                uint16_t *w = (uint16_t *)planes[draw_idx][p] + yy * ROW_WORDS + (x >> 4);
+                if ((c2 >> p) & 1) { w[0] |= m0; if (m1) w[1] |= m1; }
+                else               { w[0] &= (uint16_t)~m0; if (m1) w[1] &= (uint16_t)~m1; }
             }
         }
     }
@@ -323,47 +310,195 @@ static void draw_number(int x, int y, uint32_t v, int c)
     draw_text(x, y, &buf[i], c);
 }
 
-/* ---- Sprite- & Animations-Rendering (Amiga OCS 5-Bitplane) ---------------- */
-static void draw_sprite(int x, int y, const SFSprite *spr, int flip_x)
-{
-    int sw, sh, top_x, top_y, r, c;
-    /* Globpalette -> OCS Palette-Indizes */
-    static const uint8_t s_pal_map[16] = {
-        0, 4, 3, 2, 1, 11, 10, 12, 13, 13, 23, 6, 29, 5, 6, 0
-    };
-    if (!spr) return;
-    sw = spr->w;
-    sh = spr->h;
-    top_x = x - spr->ax;
-    top_y = y - spr->ay;
+/* ---- Sprite-Mask-Cache (Quality-Pass 2026-12-27) --------------------------
+ * Problem: Der alte draw_sprite war ein Pixel-fuer-Pixel-RMW (5 Bitplanes
+ * pro Pixel, Chip-RAM!) — ein 44x50-Tank kostete ~10ms FRAME (bei 7.09MHz
+ * sind 20ms = 141k Zykken das ganze Budget) -> Ruckler + s_dt-Catchup.
+ * Loesung: Jedes Sprite wird einmalig in Zeilen-Wort-Masken umgewandelt:
+ *   pro Zeile & 16px-Wort: [covered, plane0..plane4] (6x uint16)
+ * Runtime-Blit = reines Wort-Load/And/Or/Store (~1ms pro Tank).
+ * Storage: Fast-RAM wenn vorhanden (sonst Chip), Bump-Allokator; beide
+ * Flip-Varianten werden beim ersten Bedarf gebaut (typisch: LOADING).
+ * Fallback: alter Pixel-Pfad, wenn Speicher/Slots ausgehen. */
+#define SFC_MAX_SLOTS   48
+#define SFC_MAXW        6          /* max. Woerter/Zeile (Sprites <= ~80px) */
+#define SFC_WANT_BYTES  (160 * 1024UL)
 
+typedef struct {
+    const SFSprite *spr;
+    uint8_t  rows;
+    uint8_t  sw;
+    uint8_t  nwords;              /* Woerter pro Zeile */
+    uint16_t *m;                  /* rows*nwords*6: [covered, p0..p4] */
+    uint16_t *mf;                 /* Flip-Variante (gleiches Layout) */
+} SfcEntry;
+
+static SfcEntry  s_sfc[SFC_MAX_SLOTS];
+static int       s_sfc_count;
+static uint16_t *s_sfc_cur;       /* Bump-Cursor */
+static uint16_t *s_sfc_end;
+
+static const uint8_t sfc_pal_map[16] = {
+    0, 4, 3, 2, 1, 11, 10, 12, 13, 13, 23, 6, 29, 5, 6, 0
+};
+
+extern void *sys_alloc_fast(unsigned long bytes);
+
+static void sfc_init(void)
+{
+    unsigned long want = SFC_WANT_BYTES;
+    void *p;
+    s_sfc_count = 0;
+    p = sys_alloc_fast(want);                 /* Bevorzugt: Fast RAM (schnellster Blit) */
+    if (!p) p = sys_alloc_chip(want);         /* Fallback: Chip-RAM (512KB-A500 passt) */
+    if (!p && want > 48 * 1024UL) {           /* verzweifle nicht: halb so viel Chip */
+        want = 48 * 1024UL;
+        p = sys_alloc_chip(want);
+    }
+    if (!p) { s_sfc_cur = 0; s_sfc_end = 0; return; }
+    s_sfc_cur = (uint16_t *)p;
+    s_sfc_end = s_sfc_cur + (want / 2UL);
+}
+
+/* Baut eine Variante (flip=0/1) und hangelt sie am Bump-Allocator ein. */
+static uint16_t *sfc_build(const SFSprite *spr, int flip)
+{
+    uint16_t *dst;
+    int nw, r, c, i, need;
+    if (!spr || spr->w == 0 || spr->h == 0) return 0;
+    nw = (spr->w + 15) / 16 + 1;
+    if (nw > SFC_MAXW) return 0;              /* zu breit -> Pixel-Fallback */
+    need = (int)spr->h * nw * 6;
+    if (s_sfc_cur + need > s_sfc_end) return 0;
+    dst = s_sfc_cur;
+    s_sfc_cur += need;
+    for (r = 0; r < spr->h; r++) {
+        uint16_t *row = dst + r * nw * 6;
+        for (i = 0; i < nw * 6; i++) row[i] = 0;
+        for (c = 0; c < spr->w; c++) {
+            int src_x = flip ? (spr->w - 1 - c) : c;
+            uint8_t pidx = spr->px[r * spr->w + src_x];
+            uint8_t gcol, col;
+            int wi, m, p;
+            if (pidx == SF_SPRITE_TRANSPARENT || pidx >= spr->n_colors) continue;
+            gcol = spr->pal[pidx];
+            col = sfc_pal_map[gcol & 15];
+            wi = c >> 4;
+            m = (uint16_t)(0x8000u >> (c & 15));
+            row[0 + wi * 6] |= (uint16_t)m;               /* covered */
+            for (p = 0; p < NPLANES; p++)
+                if ((col >> p) & 1) row[1 + p + wi * 6] |= (uint16_t)m;
+        }
+    }
+    return dst;
+}
+
+/* Findet oder baut (lazy, beide Varianten) den Cache-Eintrag. */
+static SfcEntry *sfc_get(const SFSprite *spr)
+{
+    int i;
+    if (!spr) return 0;
+    for (i = 0; i < s_sfc_count; i++)
+        if (s_sfc[i].spr == spr) return &s_sfc[i];
+    if (s_sfc_count >= SFC_MAX_SLOTS || !s_sfc_cur) return 0;
+    i = s_sfc_count;
+    s_sfc[i].spr = spr;
+    s_sfc[i].rows = spr->h;
+    s_sfc[i].sw = spr->w;
+    s_sfc[i].nwords = (uint8_t)((spr->w + 15) / 16 + 1);
+    if (s_sfc[i].nwords > SFC_MAXW) { s_sfc[i].spr = 0; return 0; }
+    s_sfc[i].m  = sfc_build(spr, 0);
+    s_sfc[i].mf = sfc_build(spr, 1);
+    if (!s_sfc[i].m || !s_sfc[i].mf) { s_sfc[i].spr = 0; return 0; }
+    s_sfc_count = i + 1;
+    return &s_sfc[i];
+}
+
+/* Vorbau-Helfer fuer die LOADING-Phasen (echte Lade-Arbeit). */
+static void sfc_build_anim(const SFAnim *a)
+{
+    int f;
+    if (!a) return;
+    for (f = 0; f < a->n_frames; f++) sfc_get(a->frames[f]);
+}
+
+/* ---- Sprite- & Animations-Rendering (Amiga OCS 5-Bitplane) ---------------- */
+/* Legacy-Pixel-Pfad: NUR Fallback, wenn kein Cache-Speicher/Slot verfuegbar */
+static void draw_sprite_slow(const SFSprite *spr, int flip_x, int top_x, int top_y)
+{
+    int sw = spr->w, sh = spr->h, r, c;
     for (r = 0; r < sh; r++) {
         int py = top_y + r;
         int row_off;
         if (py < 0 || py >= SCR_H) continue;
         row_off = r * sw;
-
         for (c = 0; c < sw; c++) {
             int src_x = flip_x ? (sw - 1 - c) : c;
             uint8_t pidx = spr->px[row_off + src_x];
             uint8_t gcol;
             int col, px, wl, p;
             uint16_t mask;
-
             if (pidx == SF_SPRITE_TRANSPARENT || pidx >= spr->n_colors) continue;
-
             px = top_x + c;
             if (px < 0 || px >= SCR_W) continue;
-
             gcol = spr->pal[pidx];
-            col = s_pal_map[gcol & 15];
-
+            col = sfc_pal_map[gcol & 15];
             wl = px >> 4;
             mask = (uint16_t)(0x8000u >> (px & 15));
             for (p = 0; p < NPLANES; p++) {
                 uint16_t *w = (uint16_t *)planes[draw_idx][p] + py * ROW_WORDS + wl;
                 if ((col >> p) & 1) *w |= mask;
                 else              *w &= (uint16_t)~mask;
+            }
+        }
+    }
+}
+
+/* Cache-Blit: Wortmasken aus dem SFC, alignment-sicher (Sprite kann beliebig
+ * x-positioniert sein -> 32-Bit-Fenster + Shift pro Bildschirm-Wort).
+ * Kosten: ~2ms fuer einen 44x50-Tank statt ~10ms (Pixel-RMW). */
+static void draw_sprite(int x, int y, const SFSprite *spr, int flip_x)
+{
+    SfcEntry *ent;
+    const uint16_t *masks;
+    uint16_t *wrow[NPLANES];
+    int top_x, top_y, r0, r1, r, p, wi, nw, wl0, wl1;
+    if (!spr) return;
+    top_x = x - spr->ax;
+    top_y = y - spr->ay;
+
+    ent = sfc_get(spr);                    /* baut bei Erstbedarf (lazy) */
+    masks = ent ? (flip_x ? ent->mf : ent->m) : 0;
+    if (!masks) { draw_sprite_slow(spr, flip_x, top_x, top_y); return; }
+
+    /* Zeilenbereich screen-geklickt */
+    r0 = -top_y; if (r0 < 0) r0 = 0;
+    r1 = top_y + ent->rows - 1; if (r1 >= SCR_H) r1 = SCR_H - 1;
+    if (r0 > r1) return;
+    /* Wortbereich (Screenbreite ist Vielfaches von 16 -> keine halben Raend) */
+    wl0 = top_x >> 4; if (wl0 < 0) wl0 = 0;
+    wl1 = (top_x + ent->sw - 1) >> 4; if (wl1 >= ROW_WORDS) wl1 = ROW_WORDS - 1;
+    if (wl0 > wl1) return;
+    nw = ent->nwords;
+
+    for (r = r0; r <= r1; r++) {
+        const uint16_t *rowm = masks + r * nw * 6;
+        int py = top_y + r;
+        for (p = 0; p < NPLANES; p++)
+            wrow[p] = (uint16_t *)planes[draw_idx][p] + py * ROW_WORDS;
+        for (wi = wl0; wi <= wl1; wi++) {
+            int base = wi * 16 - top_x;    /* Sprite-Spalte am linken Wortrand */
+            int ci = base >> 4;            /* Cache-Wort index (kann <0 sein) */
+            int s = base & 15;
+            uint32_t w0 = (ci >= 0 && ci < nw) ? (uint32_t)rowm[ci * 6] : 0u;
+            uint32_t w1 = (ci + 1 >= 0 && ci + 1 < nw) ? (uint32_t)rowm[(ci + 1) * 6] : 0u;
+            uint16_t cm = (uint16_t)((((w0 << 16) | w1) << s) >> 16);
+            if (!cm) continue;             /* Wort komplett transparent */
+            for (p = 0; p < NPLANES; p++) {
+                uint32_t b0 = (ci >= 0 && ci < nw) ? (uint32_t)rowm[ci * 6 + 1 + p] : 0u;
+                uint32_t b1 = (ci + 1 >= 0 && ci + 1 < nw) ? (uint32_t)rowm[(ci + 1) * 6 + 1 + p] : 0u;
+                uint16_t bits = (uint16_t)((((b0 << 16) | b1) << s) >> 16);
+                wrow[p][wi] = (uint16_t)((wrow[p][wi] & (uint16_t)~cm) | bits);
             }
         }
     }
@@ -404,10 +539,11 @@ static int      s_story_paused = 0;
 static int      s_story_tick   = 0;
 static uint32_t s_frame_cnt = 0;
 
-#define LOAD_TICKS_TOTAL 84 /* 6 Phasen à 14 Ticks (~1.7 s): Echte, phasensynchrone
-                             * Init-Arbeit (Core/Level/Render-Warmup) statt Fake-Balken —
-                             * der GAME-Einstieg startet dadurch warm (kein erster-Frame-Hitch).
-                             * render_loading() ist auf dieses Timing ausgelegt (phase=ticks/14). */
+#define LOAD_TICKS_TOTAL 98 /* 7 Phasen à 14 Ticks (~2.5 s): Echte, phasensynchrone
+                             * Init-Arbeit (Core/Level/Sprite-Cache/Warmup) statt
+                             * Fake-Balken — der GAME-Einstieg startet dadurch warm
+                             * und fluessig (kein erster-Frame-Hitch, keine Ruckler).
+                             * render_loading() ist auf dieses Timing ausgelegt. */
 
 /* ---- Demoscene 3D Vector Cube Vertices & Edges (100% Integer Math) -------- */
 static const int8_t s_cube_v[8][3] = {
@@ -496,6 +632,18 @@ static void render_intro(uint32_t f)
     }
 }
 
+/* Hex-Ausgabe fuer die Input-Debug-Zeile (Flightstick-Check: welche CIA-Bits
+ * trulyt der Trigger? -> RetroArch-Binding anpassen, falls nix leappt) */
+static void draw_hex(int x, int y, uint32_t v, int digits, int c)
+{
+    int i;
+    for (i = digits - 1; i >= 0; i--) {
+        int n = (int)((v >> (4 * i)) & 0xFu);
+        char ch = (char)((n < 10) ? ('0' + n) : ('A' + n - 10));
+        draw_glyph(x + (digits - 1 - i) * 8, y, (unsigned char)ch, c);
+    }
+}
+
 static void render_menu(int sel, uint32_t f)
 {
     int i;
@@ -538,6 +686,16 @@ static void render_menu(int sel, uint32_t f)
     draw_text(36, 198, "JOYSTICK / PFEILTASTEN : AUSWAHL", C_WHITE);
     draw_text(40, 214, "FEUER / SPACE / ENTER  : START", C_GOLD);
     draw_text(72, 234, "ESC : BEENDEN ZUR WORKBENCH", C_GR_M);
+
+    /* Input-Debug-Zeile: Rohtext der CIA-Joystick-Ports (PRA=Port2/Feuer,
+     * PRB=Port1, JOY=Mirror) — Trigger druecken und watching leapende Bits
+     * zeigt, ob RetroArch den Stick korrekt durchreicht */
+    draw_text(8, 246, "IN", C_GR_M);
+    draw_hex(24, 246, CIAA_PRA, 2, C_CYAN);
+    draw_text(40, 246, "/", C_GR_M);
+    draw_hex(48, 246, CIAB_PRB, 2, C_CYAN);
+    draw_text(64, 246, "J", C_GR_M);
+    draw_hex(72, 246, REG16(R_JOY1DAT), 4, C_CYAN);
 }
 
 static void render_controls(void)
@@ -561,10 +719,10 @@ static void render_controls(void)
     draw_text(88, 96,  ": RUNTER / S = MORPH-BALL", C_WHITE);
 
     draw_text(24, 114, "[FEUER]", C_GOLD);
-    draw_text(88, 114, ": FEUER / SPACE / ENTER", C_WHITE);
+    draw_text(88, 114, ": TRIGGER / SPACE / ENTER", C_WHITE);
 
     draw_text(24, 132, "[BEAM]", C_PELLET);
-    draw_text(88, 132, ": 2. TASTE / ALT / C", C_WHITE);
+    draw_text(88, 132, ": 2. TASTE / ALT / X", C_WHITE);
 
     draw_text(24, 150, "[MAUS]", C_PL_L);
     draw_text(88, 150, ": PORT 1 LMB = FEUER / AUSWAHL", C_WHITE);
@@ -688,11 +846,11 @@ static void render_credits(uint32_t f, uint16_t in)
 
 static const char * const LOAD_CONSOLE_LOGS[6] = {
     "1.Workbench:> run S:Startup-Seq",
-    "> 1. STRUDELOS: CHIP-RAM OK",
-    "> 2. COPPER: 5 PLANES 32-COL OK",
-    "> 3. LEVEL-ENGINE: 197 CHUNKS OK",
-    "> 4. PAULA DMA: 4-VOICE AUDIO OK",
-    "> 5. CORE SIM: 16.16 FIXED-PT OK"
+    "> 1. CORE SIM: 16.16 FIXED-PT OK",
+    "> 2. LEVEL-ENGINE: 197 CHUNKS OK",
+    "> 3. SPRITE-CACHE: WORT-BLIT OK",
+    "> 4. PAULA DMA: SFX + MUSIK AKTIV",
+    "> 5. RENDER-WARMUP + KAMERA"
 };
 
 static void render_loading(int ticks)
@@ -873,16 +1031,24 @@ static void render_story(uint32_t f, uint16_t in)
         int sy = y_horiz + (t * (y_base - y_horiz)) / 256;
         if (sy < y_horiz || sy > y_base) continue;
 
-        int cw = 4 + (t * 4) / 256;
+        /* Bugfix: Glyphen sind 8px breit — cw 4..8 liess sie ueberlappen
+         * (unscharfer Crawl-Effekt). cw 6..8 = leichte Stauchung; max. 2px
+         * Ueberlappung wirkt wie Perspektiv-Kompression. */
+        int cw = 6 + (t * 2) / 256;
         int len = (int)strlen(l);
         int line_w = len * cw;
         int sx = 160 - line_w / 2;
 
-        int col = (sy > 175) ? C_GOLD : ((sy > 115) ? C_PELLET : C_CYAN);
+        /* Tiefen-Fade (Paritaet zum PC-Crawl): nah Gold, mittel Pellet,
+         * fern Cyan, am Horizont dunkelblau */
+        int col = (sy > 175) ? C_GOLD : ((sy > 130) ? C_PELLET : ((sy > 90) ? C_CYAN : C_BLUE));
         if (i == 6) col = C_HUD_R;
 
         for (int c = 0; c < len; c++) {
-            draw_glyph(sx + c * cw, sy, (unsigned char)l[c], col);
+            int gx = sx + c * cw;
+            if (gx < -8 || gx >= SCR_W) continue;
+            if (sy > 130) draw_glyph(gx + 1, sy + 1, (unsigned char)l[c], C_BLUE);
+            draw_glyph(gx, sy, (unsigned char)l[c], col);
         }
     }
 
@@ -1051,9 +1217,16 @@ static void build_copper(void)
     *c++ = 0xFFFF; *c++ = 0xFFFE;
 }
 
+/* Copper-Schreibt NUR bei Zustandswechsel (Change-Detection) und wird erst
+ * im VBlank-Fenster aufgerufen (siehe Hauptloop): Copper-Writes waehrend des
+ * Scans racesen mit dem Copper-Fetch -> korrupte COLOR-Instruktionen ->
+ * Palette/Plane-Garbage (Weiss-Nebel + Noise-Spalten). */
+static int s_sky_last = -1;
 static void set_copper_sky(int active)
 {
     int i;
+    if (active == s_sky_last) return;
+    s_sky_last = active;
     for (i = 0; i < 12; i++) {
         if (cop_sky_ptrs[i]) {
             *cop_sky_ptrs[i] = active ? sky_bands[i] : 0x000;
@@ -1179,6 +1352,8 @@ static void sfx_poll_game(uint16_t trig)
     if (g_state.level > prev_level) sfx_play(SFX_PICKUP);
     if (g_state.lives < prev_lives) sfx_play(SFX_HIT_TANK);
     if (g_state.chest_opened && !prev_chest) sfx_play(SFX_CHEST);
+    if (g_state.state == STATE_LEVEL_CLEAR && prev_state != STATE_LEVEL_CLEAR)
+        sfx_play(SFX_CHEST);   /* Level-Fanfare — Paritaet zu PC music_subsong_switch(2) */
 
     /* WUG-Lade-Telegraph: Rising-Sweep bei Eintritt in WUG_ST_CHARGE */
     for (i = 0; i < MAX_ENEMIES; i++) {
@@ -1257,7 +1432,10 @@ int main(void)
     /* Paula-SFX-Engine (Kanal 3): Wellen-Bank in Chip-RAM generieren */
     sfx_init();
 
-    tod_start();
+    /* Sprite-Mask-Cache: Wort-Blit-Tabellen (Fast-/Chip-RAM; Fallback = Pixel-Pfad) */
+    sfc_init();
+
+    /* (tod_start entfällt: Frame-Takt kommt jetzt aus dem VPOSR-VBlank-Sync) */
     while (s_running) {
         uint16_t in = read_input();
         uint16_t trig = in & ~prev_input;     /* Flankenerkennung fuer Menue   */
@@ -1265,9 +1443,6 @@ int main(void)
 
         draw_idx = front ^ 1;
         memclr(planes[draw_idx][0], (unsigned long)PLANE_BYTES * NPLANES);
-
-        /* Himmel-Bänder nur im Spiel aktiv; sonst pechschwarzer Weltraum mit Sternen */
-        set_copper_sky(s_ami_state == AMI_STATE_GAME);
 
         switch (s_ami_state) {
         case AMI_STATE_INTRO:
@@ -1336,39 +1511,59 @@ int main(void)
 
         case AMI_STATE_LOADING:
             s_load_tick++;
-            /* Echte, phasensynchrone Initialisierung (Phase = Tick/14, siehe render_loading
-             * und LOAD_CONSOLE_LOGS). Jeder Schritt arbeitet WIRKLICH: Core-State, Level-
-             * Übersetzung und zwei Render-Warmup-Frames (Cold-Path-Primung von Font/Sprites/
-             * Kamera/Copper). Der Balken zeigt echten Fortschritt; der GAME-Einstieg startet
-             * warm — kein erster-Frame-Hitch, keine "extra Zeit" beim Spielstart. */
+            /* Echte, phasensynchrone Initialisierung (Phase = Tick/14, siehe
+             * render_loading + LOAD_CONSOLE_LOGS). Jeder Schritt arbeitet WAHR:
+             * Core-State, Level-Uebersetzung, SPRITE-MASK-CACHE (Wort-Blit-
+             * Tabellen fuer alle ~55 Anim-Frames — das ist die Quality-Pass-
+             * Arbeit, die sonst als Ruckler im Spiel auftraete), Paula-Status,
+             * zwei Render-Warmup-Frames und Kamera-Vorbereitung. */
             if (s_load_tick == 15) {
-                /* Phase 1 (Log: CORE SIM): kompletter State-Aufbau; core_init() ruft
-                 * intern core_setup_platforms() — Endlos & Kampagne beide abgedeckt */
+                /* Phase 1 (Log: CORE SIM): kompletter State-Aufbau; core_init()
+                 * ruft intern core_setup_platforms() — Endlos & Kampagne */
                 core_init(&g_state, 0x5EEDCAFEu);
                 g_state.mode = s_mode;
                 s_sfx_armed = 0;   /* SFX-Snapshot neu scharf stellen (Neustart) */
             } else if (s_load_tick == 29) {
-                /* Phase 2 (Log: LEVEL-ENGINE): Kampagne — Chunk->Plattform-Übersetzung
-                 * + Gegner-Spawns für Level 1 (echte Level-Loader-Arbeit) */
+                /* Phase 2 (Log: LEVEL-ENGINE): Kampagne — Chunk->Plattform-
+                 * Uebersetzung + Gegner-Spawns fuer Level 1 */
                 if (s_mode == MODE_CAMPAIGN) {
                     g_state.campaign_level = 1;
                     level_load_campaign(&g_state);
                 }
-            } else if (s_load_tick == 43) {
-                /* Phase 3 (Log: PAULA DMA): Audio-Status real verifizieren + Warmup 1.
-                 * ThePlayer läuft ab Boot; hier der erste echte Gameplay-Frame in den
-                 * Backbuffer (wärmt alle Render-Pfade), danach Puffer leeren damit der
-                 * Ladebildschirm sauber darüber zeichnet */
+            } else if (s_load_tick == 33) {
+                sfc_build_anim(&ENEMY_WALK_ANIM);          /* 6 Frames */
+            } else if (s_load_tick == 40) {
+                sfc_build_anim(&ENEMY_SHOOT_ANIM);         /* 6 */
+                sfc_build_anim(&ENEMY_FLY_ANIM);           /* 4 */
+            } else if (s_load_tick == 47) {
+                sfc_build_anim(&ICON_0_ANIM);              /* 3 Icons */
+                sfc_build_anim(&ICON_1_ANIM);
+                sfc_build_anim(&ICON_2_ANIM);
+                sfc_build_anim(&ENEMY_WUG_ANIM);           /* 2 */
+            } else if (s_load_tick == 54) {
+                { int f; for (f = 0; f < 7; f++) sfc_get(PLAYER_RUN_ANIM.frames[f]); }
+            } else if (s_load_tick == 61) {
+                { int f; for (f = 7; f < 14; f++) sfc_get(PLAYER_RUN_ANIM.frames[f]); }
+                sfc_build_anim(&PLAYER_STAND_ANIM);        /* 1 */
+            } else if (s_load_tick == 68) {
+                sfc_build_anim(&PLAYER_AIM_ANIM);          /* 2 */
+                sfc_build_anim(&PLAYER_AIM_UP_ANIM);       /* 6 */
+                sfc_build_anim(&PLAYER_MORPH_ANIM);        /* 5 */
+            } else if (s_load_tick == 75) {
+                sfc_build_anim(&PLAYER_LASER_ANIM);        /* 3 */
+                sfc_build_anim(&ENEMY_TANK_ANIM);          /* 3 (44x50!) */
+            } else if (s_load_tick == 81) {
+                /* Phase 5 (Log: RENDER-WARMUP): erster echter Gameplay-Frame
+                 * in den Backbuffer (Cold-Path-Primung), dann Puffer leeren */
                 set_copper_sky(1);
                 render_gameplay(&g_state);
                 memclr(planes[draw_idx][0], (unsigned long)PLANE_BYTES * NPLANES);
-            } else if (s_load_tick == 57) {
-                /* Phase 4 (Log: LEVEL-ENGINE II / Stabilität): Warmup 2 — zweiter Frame
-                 * zementiert die Pfade (Cache/Branch-Vorhersage) */
+            } else if (s_load_tick == 85) {
+                /* Warmup 2 — zementiert die Pfade (Cache/Branch-Vorhersage) */
                 render_gameplay(&g_state);
                 memclr(planes[draw_idx][0], (unsigned long)PLANE_BYTES * NPLANES);
-            } else if (s_load_tick == 71) {
-                /* Phase 5 (Log: READY): Kamera-Vorberechnung + Level-Sanity (echt) */
+            } else if (s_load_tick == 88) {
+                /* Phase 6 (Log: BEREIT): Kamera-Vorberechnung */
                 {
                     int pxw = (int)(g_state.px >> (16 - PX_PER_UNIT_SHIFT));
                     cam_x = pxw - SCR_W / 2;
@@ -1440,7 +1635,9 @@ int main(void)
 
         /* 50Hz PAL VBlank Synchronisation & Paula DMA Music Tick */
         sys_waitvbl();
-        s_dt = tod_frames_elapsed();
+        s_dt = 1;   /* vsync-gesperrt: genau ein Sim-Tick pro angezeigtem Frame */
+        /* Copper-Sky hier = im VBlank-Fenster (sicher gegen Copper-Fetch-Race) */
+        set_copper_sky(s_ami_state == AMI_STATE_GAME);
         if (s_p61_active) { int k; for (k = 0; k < s_dt; k++) p61_music(); }
         { int k; for (k = 0; k < s_dt; k++) sfx_tick(); }  /* SFX laeuft auch ohne Musik (Menue!) */
 

@@ -135,12 +135,13 @@ void sys_waitvbl(void)
     debug_start_idle();
     while (1) {
         volatile ULONG vpos = *(volatile ULONG *)0xDFF004;
-        vpos &= 0x1ff00;
+        vpos &= 0x0FF00u;               /* nur VPOSR-Bits 8-15 (Zeile); Bit 16
+                                         * waere VHPOSR-Bit 0 = Flickquelle */
         if (vpos != (311 << 8)) break;
     }
     while (1) {
         volatile ULONG vpos = *(volatile ULONG *)0xDFF004;
-        vpos &= 0x1ff00;
+        vpos &= 0x0FF00u;
         if (vpos == (311 << 8)) break;
     }
     debug_stop_idle();
@@ -150,6 +151,15 @@ void *sys_alloc_chip(unsigned long bytes)
 {
     SysBase = *((struct ExecBase **)4UL);
     return AllocMem(bytes, MEMF_CHIP | MEMF_CLEAR);
+}
+
+/* Fast-RAM-Allokator (kein MEMF_CLEAR: Aufrufer schreibt komplett).
+ * Fuer den Sprite-Mask-Cache: Fast RAM = keine Chip-Kontention beim Blit.
+ * Liefert NULL zurueck, wenn kein/zu wenig Fast-RAM vorhanden. */
+void *sys_alloc_fast(unsigned long bytes)
+{
+    SysBase = *((struct ExecBase **)4UL);
+    return AllocMem(bytes, MEMF_FAST);
 }
 
 void sys_free_chip(void *ptr, unsigned long bytes)
